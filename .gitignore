@@ -1,0 +1,83 @@
+# Node.js dependencies
+node_modules/
+client/node_modules/
+
+# Build outputs
+dist/
+dist-ssr/
+build/
+out/
+client/dist/
+coverage/
+
+# Environment variables
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.env
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Prisma generated files
+src/generated/
+/generated/prisma/
+
+# Python / AI Service
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+ai-service/.venv/
+ai-service/__pycache__/
+ai-service/chroma_db/
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE Files
+.vscode/*
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Cache and temporary files
+.cache/
+.pytest_cache/
+.eslintcache
+*.eslintcache
+*.crdownload
+.npm/
+
+# Agent and workspace files
+.agents/
+.codex/
+skills-lock.json
+
+# SQL dumps and database backups
+*.sql
+*.sql.gz
+*.sql.tar
+*.sql.zip
+*.dump
+*.sql.dump
