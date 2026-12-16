@@ -1,12 +1,14 @@
 import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
+import fs from 'fs';
 import helmet from 'helmet';
 import path from 'path';
 import { prisma } from './config/db.js';
 import { globalLimiter } from './middlewares/rateLimiter.js';
 
 import addressRoutes from './routes/addressRoutes.js';
+import aiRoutes from './routes/aiRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import cartRoutes from './routes/cartRoutes.js';
 import b2bCartRoutes from './routes/b2bCartRoutes.js';
@@ -30,10 +32,9 @@ dotenv.config({
 });
 
 export const app = express();
+app.set('trust proxy', 1);
 
-const allowedOrigins = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim())
-  : ['http://localhost:5173', 'http://localhost:3000'];
+const allowedOrigins = process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',').map((o) => o.trim()) : ['http://localhost:5173', 'http://localhost:3000'];
 
 const corsOptions = {
   origin: (origin, callback) => {
@@ -83,15 +84,28 @@ app.use('/api/b2b', b2bRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/payouts', payoutRoutes);
 app.use('/api/deals', dealsRoutes);
+app.use('/api/ai', aiRoutes);
 
 const __dirname = path.resolve();
-app.use(express.static(path.join(__dirname, 'client/dist')));
+const clientDistDir = path.join(__dirname, 'client/dist');
+const clientIndexPath = path.join(clientDistDir, 'index.html');
 
-app.get(/.*/, (req, res) => {
-  if (req.path.startsWith('/api')) {
-    return res.status(404).json({ error: 'API route not found' });
-  }
-  res.sendFile(path.join(__dirname, 'client/dist', 'index.html'));
-});
+if (fs.existsSync(clientIndexPath)) {
+  app.use(express.static(clientDistDir));
+
+  app.get(/.*/, (req, res) => {
+    if (req.path.startsWith('/api')) {
+      return res.status(404).json({ error: 'API route not found' });
+    }
+    res.sendFile(clientIndexPath);
+  });
+} else {
+  app.use((req, res) => {
+    if (req.path.startsWith('/api')) {
+      return res.status(404).json({ error: 'API route not found' });
+    }
+    return res.status(200).json({ status: 'OK', service: 'NexCart API' });
+  });
+}
 
 export default app;

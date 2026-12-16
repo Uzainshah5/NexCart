@@ -33,11 +33,13 @@ export const extractAuthToken = (req) => {
 
 const buildCookieOptions = () => {
   const isProduction = process.env.NODE_ENV === 'production';
+  const sameSite = process.env.COOKIE_SAME_SITE || (isProduction ? 'none' : 'lax');
+  const secure = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : isProduction || sameSite === 'none';
 
   return {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: isProduction,
+    sameSite,
+    secure,
     path: '/',
     maxAge: ONE_HOUR_IN_MS,
   };
@@ -48,10 +50,11 @@ export const setAuthCookie = (res, token) => {
 };
 
 export const clearAuthCookie = (res) => {
+  const { httpOnly, sameSite, secure, path } = buildCookieOptions();
   res.clearCookie(AUTH_COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
+    httpOnly,
+    sameSite,
+    secure,
+    path,
   });
 };

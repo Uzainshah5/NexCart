@@ -76,6 +76,7 @@ skills-lock.json
 
 # SQL dumps and database backups
 *.sql
+!prisma/migrations/**/*.sql
 *.sql.gz
 *.sql.tar
 *.sql.zip

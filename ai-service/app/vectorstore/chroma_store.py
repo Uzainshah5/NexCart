@@ -4,7 +4,9 @@
 # get_retriever()   returns a LangChain retriever ready for RAG.
 
 import os
+
 from langchain_community.vectorstores import Chroma
+
 from app.embeddings.embedder import get_embedder
 
 CHROMA_PATH = os.getenv("CHROMA_PATH", "./chroma_db")
@@ -17,6 +19,7 @@ def get_vectorstore() -> Chroma:
         collection_name=COLLECTION_NAME,
         embedding_function=get_embedder(),
         persist_directory=CHROMA_PATH,
+        collection_metadata={"hnsw:space": "cosine"},
     )
 
 

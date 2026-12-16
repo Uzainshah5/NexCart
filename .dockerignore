@@ -11,5 +11,4 @@ client/dist
 __pycache__
 ai-service/.venv
 ai-service/chroma_db
-prisma/migrations
 *.dump

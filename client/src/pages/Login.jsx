@@ -1,18 +1,46 @@
 import { useState, useEffect } from 'react';
 import { ArrowRight, ShieldCheck, Sparkles, Truck, CreditCard, Store } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import useAuthStore from '../store/authStore';
 import apiClient from '../api/axios.js';
 
-export default function Login() {
+const PORTAL_CONFIG = {
+  CUSTOMER: {
+    heading: 'Customer Sign In',
+    subheading: 'Sign in to access your NexCart customer account',
+    switchLabel: 'Selling as a wholesaler?',
+    switchLinkText: 'Use Wholesaler Login Portal',
+    switchTo: '/wholesaler/login',
+    registerTo: '/customer/register',
+  },
+  WHOLESALER: {
+    heading: 'Wholesaler Sign In',
+    subheading: 'Sign in to access your NexCart seller workspace',
+    switchLabel: 'Shopping as a customer?',
+    switchLinkText: 'Use Customer Login Portal',
+    switchTo: '/login',
+    registerTo: '/wholesaler/register',
+  },
+  SUPER_ADMIN: {
+    heading: 'Admin Sign In',
+    subheading: 'Sign in to access the NexCart admin console',
+    switchLabel: 'Need a storefront or seller portal?',
+    switchLinkText: 'Go to Customer Login',
+    switchTo: '/login',
+    registerTo: '/register',
+  },
+};
+
+export default function Login({ portal = 'CUSTOMER' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const navigate = useNavigate();
-  const { login, isLoading, error, clearError } = useAuthStore();
+  const { login, isAuthenticated, user: activeUser, isLoading, error, clearError } = useAuthStore();
+  const portalMeta = PORTAL_CONFIG[portal] || PORTAL_CONFIG.CUSTOMER;
 
   useEffect(() => {
     clearError();
-  }, [clearError]);
+  }, [clearError, portal]);
 
   const [showOtpVerify, setShowOtpVerify] = useState(false);
   const [otpCode, setOtpCode] = useState('');
@@ -27,13 +55,13 @@ export default function Login() {
     setOtpError('');
     setSuccessMessage('');
     try {
-      const user = await login(email, password);
+      const user = await login(email, password, portal);
       if (user.role === 'SUPER_ADMIN') navigate('/admin');
       else if (user.role === 'WHOLESALER') navigate('/wholesaler');
       else navigate('/store');
     } catch (submitError) {
       const errMsg = submitError.response?.data?.error || '';
-      if (submitError.response?.status === 403 || errMsg.includes('verify')) {
+      if (errMsg.toLowerCase().includes('verify')) {
         setTempVerifyData({ email: email.trim().toLowerCase(), password });
         setOtpCode('');
         setOtpError('');
@@ -52,6 +80,12 @@ export default function Login() {
     }
   };
 
+  if (isAuthenticated && activeUser) {
+    if (activeUser.role === 'SUPER_ADMIN') return <Navigate to="/admin" replace />;
+    if (activeUser.role === 'WHOLESALER') return <Navigate to="/wholesaler" replace />;
+    return <Navigate to="/store" replace />;
+  }
+
   const handleOtpSubmit = async (e) => {
     e.preventDefault();
     setOtpError('');
@@ -68,7 +102,7 @@ export default function Login() {
         purpose: 'VERIFICATION',
       });
       setSuccessMessage('Email verified! Logging you in...');
-      const user = await login(tempVerifyData.email, tempVerifyData.password);
+      const user = await login(tempVerifyData.email, tempVerifyData.password, portal);
       if (user.role === 'SUPER_ADMIN') navigate('/admin');
       else if (user.role === 'WHOLESALER') navigate('/wholesaler');
       else navigate('/store');
@@ -110,25 +144,21 @@ export default function Login() {
         <div className="p-8 lg:p-10 flex flex-col justify-center bg-white">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h2 className="text-2xl font-black tracking-tight text-[#1e293b]">Welcome back</h2>
-              <p className="mt-0.5 text-xs font-medium text-[#64748b]">
-                Sign in to access your NexCart account
-              </p>
+              <h2 className="text-2xl font-black tracking-tight text-[#1e293b]">{portalMeta.heading}</h2>
+              <p className="mt-0.5 text-xs font-medium text-[#64748b]">{portalMeta.subheading}</p>
             </div>
-            <Link
-              to="/store"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-1.5 text-xs font-bold text-[#4f46e5] hover:bg-[#4f46e5] hover:text-white transition-all shadow-sm"
-            >
-              <Store className="h-3.5 w-3.5" />
-              Store
-            </Link>
+            {portal !== 'WHOLESALER' && (
+              <Link
+                to="/store"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e2e8f0] bg-[#f8fafc] px-3.5 py-1.5 text-xs font-bold text-[#4f46e5] hover:bg-[#4f46e5] hover:text-white transition-all shadow-sm"
+              >
+                <Store className="h-3.5 w-3.5" />
+                Store
+              </Link>
+            )}
           </div>
 
-          {successMessage && (
-            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-              {successMessage}
-            </div>
-          )}
+          {successMessage && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">{successMessage}</div>}
 
           {showOtpVerify ? (
             <LoginOtpVerify
@@ -147,15 +177,7 @@ export default function Login() {
               }}
             />
           ) : (
-            <LoginFormSection
-              error={error}
-              email={email}
-              setEmail={setEmail}
-              password={password}
-              setPassword={setPassword}
-              handleSubmit={handleSubmit}
-              isLoading={isLoading}
-            />
+            <LoginFormSection error={error} email={email} setEmail={setEmail} password={password} setPassword={setPassword} handleSubmit={handleSubmit} isLoading={isLoading} portalMeta={portalMeta} />
           )}
         </div>
       </div>
@@ -180,9 +202,7 @@ function BrandPanel() {
             <Store className="h-6 w-6 text-[#a5b4fc] group-hover:text-white transition-colors" />
           </h1>
         </Link>
-        <p className="mt-3 text-xs text-[#c7d2fe] leading-relaxed max-w-xs">
-          Your all-in-one marketplace for retail shopping and wholesale procurement.
-        </p>
+        <p className="mt-3 text-xs text-[#c7d2fe] leading-relaxed max-w-xs">Your all-in-one marketplace for retail shopping and wholesale procurement.</p>
       </div>
 
       <div className="relative z-10 mt-8 grid grid-cols-2 gap-3">
@@ -222,27 +242,12 @@ function BrandPanel() {
   );
 }
 
-function LoginOtpVerify({
-  otpError,
-  tempVerifyData,
-  otpCode,
-  setOtpCode,
-  handleOtpSubmit,
-  verifyLoading,
-  handleResendOtp,
-  resendLoading,
-  onBackToLogin,
-}) {
+function LoginOtpVerify({ otpError, tempVerifyData, otpCode, setOtpCode, handleOtpSubmit, verifyLoading, handleResendOtp, resendLoading, onBackToLogin }) {
   return (
     <div>
-      {otpError && (
-        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
-          {otpError}
-        </div>
-      )}
+      {otpError && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">{otpError}</div>}
       <p className="text-xs text-[#64748b] mb-4">
-        Enter the 6-digit code sent to{' '}
-        <span className="font-bold text-[#1e293b]">{tempVerifyData?.email}</span>
+        Enter the 6-digit code sent to <span className="font-bold text-[#1e293b]">{tempVerifyData?.email}</span>
       </p>
       <form onSubmit={handleOtpSubmit} className="space-y-4">
         <input
@@ -265,19 +270,10 @@ function LoginOtpVerify({
         </button>
       </form>
       <div className="mt-5 flex justify-between text-xs">
-        <button
-          type="button"
-          onClick={handleResendOtp}
-          disabled={resendLoading}
-          className="font-bold text-[#4f46e5] hover:text-[#4338ca] disabled:opacity-50 transition-colors"
-        >
+        <button type="button" onClick={handleResendOtp} disabled={resendLoading} className="font-bold text-[#4f46e5] hover:text-[#4338ca] disabled:opacity-50 transition-colors">
           {resendLoading ? 'Resending...' : 'Resend code'}
         </button>
-        <button
-          type="button"
-          onClick={onBackToLogin}
-          className="text-[#64748b] hover:text-[#1e293b] transition-colors"
-        >
+        <button type="button" onClick={onBackToLogin} className="text-[#64748b] hover:text-[#1e293b] transition-colors">
           Back to login
         </button>
       </div>
@@ -285,28 +281,22 @@ function LoginOtpVerify({
   );
 }
 
-function LoginFormSection({
-  error,
-  email,
-  setEmail,
-  password,
-  setPassword,
-  handleSubmit,
-  isLoading,
-}) {
+function LoginFormSection({ error, email, setEmail, password, setPassword, handleSubmit, isLoading, portalMeta }) {
   return (
     <>
       {error && (
         <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
-          {error}
+          <p>{error}</p>
+          {error.includes('correct login portal') && (
+            <Link to={portalMeta.switchTo} className="mt-1.5 inline-block underline font-bold text-[#4f46e5] hover:text-[#4338ca]">
+              {portalMeta.switchLinkText}
+            </Link>
+          )}
         </div>
       )}
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label
-            htmlFor="login-email"
-            className="block text-xs font-bold uppercase tracking-wider text-[#64748b] mb-1.5"
-          >
+          <label htmlFor="login-email" className="block text-xs font-bold uppercase tracking-wider text-[#64748b] mb-1.5">
             Email address
           </label>
           <input
@@ -322,16 +312,10 @@ function LoginFormSection({
         </div>
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label
-              htmlFor="login-password"
-              className="text-xs font-bold uppercase tracking-wider text-[#64748b]"
-            >
+            <label htmlFor="login-password" className="text-xs font-bold uppercase tracking-wider text-[#64748b]">
               Password
             </label>
-            <Link
-              to="/forgot-password"
-              className="text-xs font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors"
-            >
+            <Link to="/forgot-password" className="text-xs font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors">
               Forgot password?
             </Link>
           </div>
@@ -358,11 +342,14 @@ function LoginFormSection({
 
       <p className="mt-6 text-xs text-[#64748b] text-center">
         New to NexCart?{' '}
-        <Link
-          to="/register"
-          className="font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors"
-        >
+        <Link to={portalMeta.registerTo} className="font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors">
           Create an account
+        </Link>
+      </p>
+      <p className="mt-2 text-xs text-[#64748b] text-center">
+        {portalMeta.switchLabel}{' '}
+        <Link to={portalMeta.switchTo} className="font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors">
+          {portalMeta.switchLinkText}
         </Link>
       </p>
     </>

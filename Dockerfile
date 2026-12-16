@@ -20,6 +20,7 @@ COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY client/package.json ./client/
 RUN pnpm install --prod --frozen-lockfile
 
+COPY prisma.config.ts ./
 COPY prisma/ ./prisma/
 RUN pnpm exec prisma generate
 

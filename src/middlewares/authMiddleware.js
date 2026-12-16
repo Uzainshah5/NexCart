@@ -1,12 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db.js';
 import { extractAuthToken } from '../utils/authCookies.js';
-import {
-  buildWholesalerAccessSummary,
-  assertFeatureAccess,
-  assertOperationalWholesaler,
-  checkAndExpireSubscription,
-} from '../services/subscriptionService.js';
+import { buildWholesalerAccessSummary, assertFeatureAccess, assertOperationalWholesaler, checkAndExpireSubscription } from '../services/subscriptionService.js';
 
 export const authenticate = async (req, res, next) => {
   try {
@@ -38,9 +33,15 @@ export const authenticate = async (req, res, next) => {
     });
 
     if (!user) {
-      return res
-        .status(401)
-        .json({ error: 'User for this token no longer exists. Please log in again.' });
+      return res.status(401).json({ error: 'User for this token no longer exists. Please log in again.' });
+    }
+
+    if (!decoded?.role || decoded.role !== user.role) {
+      return res.status(403).json({ error: 'Token role does not match account role. Please log in again.' });
+    }
+
+    if (decoded.wholesalerId !== undefined && decoded.wholesalerId !== null && decoded.wholesalerId !== (user.wholesalerProfile?.id ?? null)) {
+      return res.status(403).json({ error: 'Token tenant context is invalid. Please log in again.' });
     }
 
     let wholesalerProfile = user.wholesalerProfile;
@@ -49,10 +50,7 @@ export const authenticate = async (req, res, next) => {
       user.wholesalerProfile = wholesalerProfile;
     }
 
-    const wholesalerSummary =
-      user.role === 'WHOLESALER' && user.wholesalerProfile
-        ? buildWholesalerAccessSummary(user.wholesalerProfile)
-        : null;
+    const wholesalerSummary = user.role === 'WHOLESALER' && user.wholesalerProfile ? buildWholesalerAccessSummary(user.wholesalerProfile) : null;
 
     req.user = {
       userId: user.id,
@@ -83,6 +81,8 @@ export const requireRoles =
 
     next();
   };
+
+export const requireCustomer = requireRoles('CUSTOMER');
 
 export const requireWholesaler = (req, res, next) => {
   if (req.user.role !== 'WHOLESALER') {
@@ -157,7 +157,10 @@ export const optionalAuthenticate = async (req, res, next) => {
       include: { wholesalerProfile: true },
     });
 
-    if (user) {
+    if (user && decoded?.role === user.role) {
+      if (decoded.wholesalerId !== undefined && decoded.wholesalerId !== null && decoded.wholesalerId !== (user.wholesalerProfile?.id ?? null)) {
+        return next();
+      }
       req.user = {
         userId: user.id,
         role: user.role,

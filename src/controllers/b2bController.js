@@ -1,8 +1,5 @@
 import { prisma } from '../config/db.js';
-import {
-  createNotification,
-  createWholesalerNotification,
-} from '../services/notificationService.js';
+import { createNotification, createWholesalerNotification } from '../services/notificationService.js';
 import { sendSellerRfqNotification } from '../services/emailService.js';
 
 const notifyAdminsNewB2B = (companyName) => {
@@ -27,6 +24,12 @@ const notifyAdminsNewB2B = (companyName) => {
 // 1. Submit B2B Business Onboarding Profile
 export const registerB2BProfile = async (req, res) => {
   try {
+    if (req.user.role !== 'CUSTOMER') {
+      return res.status(403).json({
+        error: 'Only customer accounts can submit a B2B buyer onboarding profile.',
+      });
+    }
+
     const { companyName, taxId, businessAddress } = req.body;
     const userId = req.user.userId;
 
@@ -144,9 +147,7 @@ export const createRfq = async (req, res) => {
     const buyerId = req.user.userId;
 
     if (!productId || !quantity || !targetPrice) {
-      return res
-        .status(400)
-        .json({ error: 'Missing required RFQ details (productId, quantity, targetPrice)' });
+      return res.status(400).json({ error: 'Missing required RFQ details (productId, quantity, targetPrice)' });
     }
 
     // Verify buyer has an approved B2B profile
@@ -170,9 +171,7 @@ export const createRfq = async (req, res) => {
 
     const qty = parseInt(quantity, 10);
     if (qty < product.minOrderQty) {
-      return res
-        .status(400)
-        .json({ error: `Quantity must meet the product MOQ of ${product.minOrderQty} units` });
+      return res.status(400).json({ error: `Quantity must meet the product MOQ of ${product.minOrderQty} units` });
     }
 
     const rfq = await prisma.rfq.create({
@@ -198,9 +197,7 @@ export const createRfq = async (req, res) => {
       link: '/wholesaler/rfqs',
     }).catch((err) => console.error('Failed to notify wholesaler of RFQ:', err));
 
-    sendSellerRfqNotification(rfq.id).catch((err) =>
-      console.error(`Failed to send seller RFQ email for RFQ ${rfq.id}:`, err)
-    );
+    sendSellerRfqNotification(rfq.id).catch((err) => console.error(`Failed to send seller RFQ email for RFQ ${rfq.id}:`, err));
 
     res.status(201).json({ message: 'RFQ submitted successfully', rfq });
   } catch (error) {
@@ -257,9 +254,7 @@ export const respondToRfq = async (req, res) => {
         return res.status(404).json({ error: 'Product associated with RFQ not found' });
       }
       if (product.currentStock < requiredQty) {
-        return res
-          .status(400)
-          .json({ error: 'Insufficient inventory stock to make this counter offer.' });
+        return res.status(400).json({ error: 'Insufficient inventory stock to make this counter offer.' });
       }
       updateData.counterPrice = parseFloat(counterPrice);
       updateData.counterQuantity = counterQuantity ? parseInt(counterQuantity, 10) : null;
@@ -271,9 +266,7 @@ export const respondToRfq = async (req, res) => {
         return res.status(404).json({ error: 'Product associated with RFQ not found' });
       }
       if (product.currentStock < rfq.quantity) {
-        return res
-          .status(400)
-          .json({ error: 'Insufficient inventory stock to accept this quote.' });
+        return res.status(400).json({ error: 'Insufficient inventory stock to accept this quote.' });
       }
       updateData.counterPrice = null;
       updateData.counterQuantity = null;
@@ -436,9 +429,7 @@ export const addProductPriceTiers = async (req, res) => {
       orderBy: { minQuantity: 'asc' },
     });
 
-    res
-      .status(200)
-      .json({ message: 'Product price tiers updated successfully', tiers: updatedTiers });
+    res.status(200).json({ message: 'Product price tiers updated successfully', tiers: updatedTiers });
   } catch (error) {
     console.error('Update Tiers Error:', error);
     res.status(500).json({ error: 'Failed to update product price tiers' });
@@ -492,10 +483,7 @@ export const acceptQuote = async (req, res) => {
       return res.status(404).json({ error: 'Product associated with RFQ not found' });
     }
 
-    const requiredQty =
-      rfq.counterQuantity !== null && rfq.counterQuantity !== undefined
-        ? rfq.counterQuantity
-        : rfq.quantity;
+    const requiredQty = rfq.counterQuantity !== null && rfq.counterQuantity !== undefined ? rfq.counterQuantity : rfq.quantity;
 
     if (product.currentStock < requiredQty) {
       return res.status(400).json({ error: 'Insufficient inventory stock to accept this quote.' });
@@ -513,9 +501,7 @@ export const acceptQuote = async (req, res) => {
       link: '/wholesaler/rfqs',
     }).catch((err) => console.error('Failed to notify wholesaler of RFQ acceptance:', err));
 
-    res
-      .status(200)
-      .json({ message: 'Quote accepted successfully. You can now checkout.', rfq: updatedRfq });
+    res.status(200).json({ message: 'Quote accepted successfully. You can now checkout.', rfq: updatedRfq });
   } catch (error) {
     console.error('Accept Quote Error:', error);
     res.status(500).json({ error: 'Failed to accept the quote' });
@@ -654,35 +640,17 @@ export const updateWholesalerBankDetails = async (req, res) => {
       return res.status(403).json({ error: 'Access denied. Wholesaler profile required.' });
     }
 
-    const {
-      bankName,
-      bankAccountNo,
-      bankIfsc,
-      upiId,
-      qrCodeUrl,
-      deliveryFee,
-      freeDeliveryThreshold,
-    } = req.body;
+    const { bankName, bankAccountNo, bankIfsc, upiId, qrCodeUrl, deliveryFee, freeDeliveryThreshold } = req.body;
 
-    const parsedDeliveryFee =
-      deliveryFee !== undefined && deliveryFee !== null && deliveryFee !== ''
-        ? parseFloat(deliveryFee)
-        : 0.0;
+    const parsedDeliveryFee = deliveryFee !== undefined && deliveryFee !== null && deliveryFee !== '' ? parseFloat(deliveryFee) : 0.0;
 
-    const parsedThreshold =
-      freeDeliveryThreshold !== undefined &&
-      freeDeliveryThreshold !== null &&
-      freeDeliveryThreshold !== ''
-        ? parseFloat(freeDeliveryThreshold)
-        : null;
+    const parsedThreshold = freeDeliveryThreshold !== undefined && freeDeliveryThreshold !== null && freeDeliveryThreshold !== '' ? parseFloat(freeDeliveryThreshold) : null;
 
     if (isNaN(parsedDeliveryFee) || parsedDeliveryFee < 0) {
       return res.status(400).json({ error: 'Delivery fee must be a non-negative number' });
     }
     if (parsedThreshold !== null && (isNaN(parsedThreshold) || parsedThreshold < 0)) {
-      return res
-        .status(400)
-        .json({ error: 'Free delivery threshold must be a non-negative number' });
+      return res.status(400).json({ error: 'Free delivery threshold must be a non-negative number' });
     }
 
     const updated = await prisma.wholesaler.update({
@@ -709,8 +677,7 @@ export const updateWholesalerBankDetails = async (req, res) => {
         upiId: updated.upiId,
         qrCodeUrl: updated.qrCodeUrl,
         deliveryFee: Number(updated.deliveryFee),
-        freeDeliveryThreshold:
-          updated.freeDeliveryThreshold !== null ? Number(updated.freeDeliveryThreshold) : null,
+        freeDeliveryThreshold: updated.freeDeliveryThreshold !== null ? Number(updated.freeDeliveryThreshold) : null,
       },
     });
   } catch (error) {

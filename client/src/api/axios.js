@@ -23,8 +23,7 @@ apiClient.interceptors.response.use(
     const url = error.config?.url || '';
     const message = error.response?.data?.error || '';
     const isAuthRoute = url.includes('/auth/');
-    const isExpiredTokenError =
-      status === 403 && typeof message === 'string' && /invalid or expired token/i.test(message);
+    const isExpiredTokenError = status === 403 && typeof message === 'string' && /invalid or expired token/i.test(message);
     const shouldForceLogout = !isAuthRoute && (status === 401 || isExpiredTokenError);
 
     if (shouldForceLogout) {
@@ -36,8 +35,10 @@ apiClient.interceptors.response.use(
         console.error('Logout during response intercept failed:', logoutError);
       }
 
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      const pathname = window.location.pathname;
+      const loginTarget = pathname.startsWith('/wholesaler') ? '/wholesaler/login' : pathname.startsWith('/admin') ? '/admin/login' : '/customer/login';
+      if (pathname !== '/login' && pathname !== '/customer/login' && pathname !== '/wholesaler/login' && pathname !== '/admin/login') {
+        window.location.href = loginTarget;
       }
     } else if (status === 403 && error.response?.data?.featureAccess) {
       try {

@@ -22,6 +22,7 @@ const getToken = () =>
   jwt.sign(
     {
       userId: 'user-1',
+      role: 'CUSTOMER',
     },
     process.env.JWT_SECRET
   );
@@ -93,16 +94,13 @@ test('POST /api/cart/items merges duplicate items and persists recommendation at
     ],
   });
 
-  const response = await request(app)
-    .post('/api/cart/items')
-    .set('Authorization', `Bearer ${getToken()}`)
-    .send({
-      productId: 'prod-1',
-      selectedSize: 'M',
-      quantity: 1,
-      recommendationId: 'rec-1',
-      recommendationSource: 'similar_products',
-    });
+  const response = await request(app).post('/api/cart/items').set('Authorization', `Bearer ${getToken()}`).send({
+    productId: 'prod-1',
+    selectedSize: 'M',
+    quantity: 1,
+    recommendationId: 'rec-1',
+    recommendationSource: 'similar_products',
+  });
 
   assert.equal(response.status, 200);
   assert.deepEqual(updatedPayload, {

@@ -7,16 +7,16 @@ import { prisma } from '../config/db.js';
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 
-const makeToken = (userId) =>
+const makeToken = (userId, role) =>
   jwt.sign(
     {
       userId,
+      role,
     },
     process.env.JWT_SECRET
   );
 
-const createTag = (label) =>
-  `dispute-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const createTag = (label) => `dispute-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 const cleanupFixture = async (fixture) => {
   if (!fixture) return;
@@ -160,8 +160,8 @@ test('dispute endpoints support review, notes, resolution, and customer-safe ser
   const fixture = await createDeliveredOrderFixture(tag);
 
   try {
-    const buyerToken = makeToken(fixture.buyerId);
-    const sellerToken = makeToken(fixture.sellerUserId);
+    const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
+    const sellerToken = makeToken(fixture.sellerUserId, 'WHOLESALER');
 
     const createResponse = await request(app)
       .post(`/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes`)
@@ -177,9 +177,7 @@ test('dispute endpoints support review, notes, resolution, and customer-safe ser
     assert.equal(createResponse.body.dispute.timeline.length, 1);
 
     const reviewResponse = await request(app)
-      .patch(
-        `/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes/${createResponse.body.dispute.id}/status`
-      )
+      .patch(`/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes/${createResponse.body.dispute.id}/status`)
       .set('Authorization', `Bearer ${sellerToken}`)
       .send({
         status: 'UNDER_REVIEW',
@@ -190,9 +188,7 @@ test('dispute endpoints support review, notes, resolution, and customer-safe ser
     assert.equal(reviewResponse.body.dispute.status, 'UNDER_REVIEW');
 
     const noteResponse = await request(app)
-      .post(
-        `/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes/${createResponse.body.dispute.id}/internal-notes`
-      )
+      .post(`/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes/${createResponse.body.dispute.id}/internal-notes`)
       .set('Authorization', `Bearer ${sellerToken}`)
       .send({
         note: 'Warehouse photos confirm impact damage before packing.',
@@ -203,9 +199,7 @@ test('dispute endpoints support review, notes, resolution, and customer-safe ser
     assert.equal(noteResponse.body.dispute.internalNotes.length, 1);
 
     const resolveResponse = await request(app)
-      .patch(
-        `/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes/${createResponse.body.dispute.id}/resolve`
-      )
+      .patch(`/api/orders/${fixture.orderId}/items/${fixture.itemId}/disputes/${createResponse.body.dispute.id}/resolve`)
       .set('Authorization', `Bearer ${sellerToken}`)
       .send({
         resolutionType: 'REJECT',
@@ -217,15 +211,11 @@ test('dispute endpoints support review, notes, resolution, and customer-safe ser
     assert.equal(resolveResponse.body.dispute.status, 'RESOLVED');
     assert.equal(resolveResponse.body.latestResolution.resolutionType, 'REJECT');
 
-    const buyerOrdersResponse = await request(app)
-      .get('/api/orders')
-      .set('Authorization', `Bearer ${buyerToken}`);
+    const buyerOrdersResponse = await request(app).get('/api/orders').set('Authorization', `Bearer ${buyerToken}`);
     assert.equal(buyerOrdersResponse.status, 200);
     assert.equal(buyerOrdersResponse.body.orders[0].disputes[0].internalNotes.length, 0);
 
-    const sellerOrdersResponse = await request(app)
-      .get('/api/orders')
-      .set('Authorization', `Bearer ${sellerToken}`);
+    const sellerOrdersResponse = await request(app).get('/api/orders').set('Authorization', `Bearer ${sellerToken}`);
     assert.equal(sellerOrdersResponse.status, 200);
     assert.equal(sellerOrdersResponse.body.orders[0].disputes[0].internalNotes.length, 1);
     assert.deepEqual(

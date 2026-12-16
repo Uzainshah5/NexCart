@@ -16,6 +16,7 @@ const getToken = () =>
   jwt.sign(
     {
       userId: 'user-1',
+      role: 'CUSTOMER',
     },
     process.env.JWT_SECRET
   );
@@ -187,20 +188,14 @@ test('POST /api/orders/checkout creates snapshot-based orders from backend cart 
     return callback(tx);
   };
 
-  const response = await request(app)
-    .post('/api/orders/checkout')
-    .set('Authorization', `Bearer ${getToken()}`)
-    .send({
-      addressId: 'addr-1',
-      paymentMethod: 'COD',
-    });
+  const response = await request(app).post('/api/orders/checkout').set('Authorization', `Bearer ${getToken()}`).send({
+    addressId: 'addr-1',
+    paymentMethod: 'COD',
+  });
 
   assert.equal(response.status, 201);
   assert.equal(response.body.orders.length, 1);
-  assert.equal(
-    orderCreateData.shippingAddress,
-    'Asha Patel, 9876543210, 221 Market Road, Floor 2, Near Lake, Pune, Maharashtra, 411001, India'
-  );
+  assert.equal(orderCreateData.shippingAddress, 'Asha Patel, 9876543210, 221 Market Road, Floor 2, Near Lake, Pune, Maharashtra, 411001, India');
   assert.deepEqual(orderCreateData.items.create[0], {
     productId: 'prod-1',
     quantity: 2,

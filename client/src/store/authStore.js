@@ -13,10 +13,11 @@ const useAuthStore = create((set) => ({
 
   clearError: () => set({ error: null }),
 
-  login: async (email, password) => {
+  login: async (email, password, portal = null) => {
     set({ isLoading: true, error: null });
     try {
-      const response = await apiClient.post('/auth/login', { email, password });
+      const loginEndpoint = portal === 'CUSTOMER' ? '/auth/customer/login' : portal === 'WHOLESALER' ? '/auth/wholesaler/login' : portal === 'SUPER_ADMIN' ? '/auth/admin/login' : '/auth/login';
+      const response = await apiClient.post(loginEndpoint, { email, password });
       const { user } = response.data;
 
       queryClient.clear();
@@ -55,7 +56,9 @@ const useAuthStore = create((set) => ({
 
       delete payload.confirmPassword;
 
-      const response = await apiClient.post('/auth/register', payload);
+      const registerEndpoint = payload.role === 'WHOLESALER' ? '/auth/wholesaler/register' : '/auth/customer/register';
+
+      const response = await apiClient.post(registerEndpoint, payload);
       set({ isLoading: false, error: null });
       return response.data;
     } catch (error) {

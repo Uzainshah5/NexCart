@@ -1,10 +1,29 @@
 import os
 from functools import lru_cache
 
+DEFAULT_OPENROUTER_MODEL = "nvidia/nemotron-3.5-super-vl:free"
+
+
+def _get_openrouter_api_key() -> str | None:
+    """Resolve OpenRouter API key supporting both OPENROUTER_API_KEY and OPEN_ROUTER_API_KEY."""
+    return (
+        os.getenv("OPENROUTER_API_KEY") or os.getenv("OPEN_ROUTER_API_KEY") or ""
+    ).strip() or None
+
+
+def _resolve_llm_provider() -> str:
+    """Determine active LLM provider from env, preferring OpenRouter when configured."""
+    explicit = (os.getenv("LLM_PROVIDER") or "").strip().lower()
+    if explicit:
+        return explicit
+    if _get_openrouter_api_key() and not (os.getenv("GEMINI_API_KEY") or "").strip():
+        return "openrouter"
+    return "gemini"
+
 
 @lru_cache(maxsize=1)
 def get_llm():
-    llm_provider = os.getenv("LLM_PROVIDER", "gemini").lower()
+    llm_provider = _resolve_llm_provider()
 
     if llm_provider == "ollama":
         from langchain_community.llms import Ollama
@@ -17,11 +36,22 @@ def get_llm():
     if llm_provider == "openrouter":
         from langchain_openai import ChatOpenAI
 
-        print(f"[LLM] OpenRouter: {os.getenv('OPENROUTER_MODEL')}")
+        api_key = _get_openrouter_api_key()
+        if not api_key:
+            raise ValueError(
+                "OPENROUTER_API_KEY (or OPEN_ROUTER_API_KEY) is required when LLM_PROVIDER=openrouter"
+            )
+
+        model = (
+            os.getenv("OPENROUTER_MODEL") or DEFAULT_OPENROUTER_MODEL
+        ).strip() or DEFAULT_OPENROUTER_MODEL
+        print(f"[LLM] OpenRouter: {model}")
         return ChatOpenAI(
             base_url="https://openrouter.ai/api/v1",
-            api_key=os.getenv("OPENROUTER_API_KEY"),
-            model=os.getenv("OPENROUTER_MODEL", "deepseek/deepseek-r1:free"),
+            api_key=api_key,
+            model=model,
+            temperature=0.2,
+            extra_body={"reasoning": {"enabled": False}},
         )
 
     if llm_provider == "gemini":

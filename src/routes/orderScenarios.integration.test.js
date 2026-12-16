@@ -13,19 +13,18 @@ process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'rzp_test_s
 
 const toNumber = (value) => Number(value || 0);
 
-const makeToken = (userId) =>
+const makeToken = (userId, role) =>
   jwt.sign(
     {
       userId,
+      role,
     },
     process.env.JWT_SECRET
   );
 
-const createTag = (label) =>
-  `scenarios-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const createTag = (label) => `scenarios-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const getRazorpayApiPrototype = () =>
-  Object.getPrototypeOf(new Razorpay({ key_id: 'x', key_secret: 'y' }).api);
+const getRazorpayApiPrototype = () => Object.getPrototypeOf(new Razorpay({ key_id: 'x', key_secret: 'y' }).api);
 
 const withMockedRazorpayPost = async (mockHandler, run) => {
   const apiPrototype = getRazorpayApiPrototype();
@@ -268,11 +267,7 @@ const createMultiSellerFixture = async (tag) => {
   };
 };
 
-const signPayment = ({ razorpayOrderId, razorpayPaymentId }) =>
-  crypto
-    .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-    .digest('hex');
+const signPayment = ({ razorpayOrderId, razorpayPaymentId }) => crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
 
 test('Scenario 1: Prepaid multi-seller checkout and full/partial cancellation', async () => {
   const tag = createTag('prepaid-scenarios');
@@ -300,16 +295,13 @@ test('Scenario 1: Prepaid multi-seller checkout and full/partial cancellation', 
     },
     async () => {
       try {
-        const buyerToken = makeToken(fixture.buyerId);
+        const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
 
         // 1. Create Prepaid checkout session
-        const createSessionResponse = await request(app)
-          .post('/api/orders/prepaid/create')
-          .set('Authorization', `Bearer ${buyerToken}`)
-          .send({
-            addressId: fixture.addressId,
-            paymentMethod: 'PREPAID',
-          });
+        const createSessionResponse = await request(app).post('/api/orders/prepaid/create').set('Authorization', `Bearer ${buyerToken}`).send({
+          addressId: fixture.addressId,
+          paymentMethod: 'PREPAID',
+        });
 
         assert.equal(createSessionResponse.status, 201);
         assert.equal(createSessionResponse.body.razorpayOrderId, `rzp_order_${tag}`);
@@ -405,16 +397,13 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
   const fixture = await createMultiSellerFixture(tag);
 
   try {
-    const buyerToken = makeToken(fixture.buyerId);
+    const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
 
     // 1. Checkout COD
-    const checkoutResponse = await request(app)
-      .post('/api/orders/checkout')
-      .set('Authorization', `Bearer ${buyerToken}`)
-      .send({
-        addressId: fixture.addressId,
-        paymentMethod: 'COD',
-      });
+    const checkoutResponse = await request(app).post('/api/orders/checkout').set('Authorization', `Bearer ${buyerToken}`).send({
+      addressId: fixture.addressId,
+      paymentMethod: 'COD',
+    });
 
     assert.equal(checkoutResponse.status, 201);
     assert.equal(checkoutResponse.body.orders.length, 2);
@@ -433,9 +422,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
         include: { account: true },
       });
       const salesCharge = initialEntries.find((e) => e.account.code === 'SALES');
-      const receivableCharge = initialEntries.find(
-        (e) => e.account.code === 'UNRECONCILED_DEPOSITS'
-      );
+      const receivableCharge = initialEntries.find((e) => e.account.code === 'UNRECONCILED_DEPOSITS');
       assert.ok(salesCharge);
       assert.ok(receivableCharge);
       assert.equal(toNumber(salesCharge.amount), toNumber(o.totalAmount));
@@ -467,9 +454,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
       include: { account: true },
     });
     const reversedSales = cancellationEntries.find((e) => e.account.code === 'SALES');
-    const reversedDeposits = cancellationEntries.find(
-      (e) => e.account.code === 'UNRECONCILED_DEPOSITS'
-    );
+    const reversedDeposits = cancellationEntries.find((e) => e.account.code === 'UNRECONCILED_DEPOSITS');
     assert.ok(reversedSales);
     assert.ok(reversedDeposits);
     assert.equal(toNumber(reversedSales.amount), -300);
@@ -478,7 +463,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
     // 3. Deliver Order 2 (Wholesaler 2)
     const deliverResponse = await request(app)
       .put(`/api/orders/${order2.id}/status`)
-      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1])}`)
+      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1], 'WHOLESALER')}`)
       .send({ status: 'DELIVERED' });
 
     assert.equal(deliverResponse.status, 200);
@@ -492,29 +477,22 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
       },
       include: { account: true },
     });
-    const cashEntry = deliveryEntries.find(
-      (e) => e.account.code === 'CASH' && toNumber(e.amount) === 300
-    );
-    const clearedDeposit = deliveryEntries.find(
-      (e) => e.account.code === 'UNRECONCILED_DEPOSITS' && toNumber(e.amount) === -300
-    );
+    const cashEntry = deliveryEntries.find((e) => e.account.code === 'CASH' && toNumber(e.amount) === 300);
+    const clearedDeposit = deliveryEntries.find((e) => e.account.code === 'UNRECONCILED_DEPOSITS' && toNumber(e.amount) === -300);
     assert.ok(cashEntry);
     assert.ok(clearedDeposit);
     assert.equal(toNumber(cashEntry.amount), 300);
     assert.equal(toNumber(clearedDeposit.amount), -300);
 
     // 4. Request return on Order 2, providing bank details (for manual settlement)
-    const requestReturnResponse = await request(app)
-      .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/request-return`)
-      .set('Authorization', `Bearer ${buyerToken}`)
-      .send({
-        reason: 'DAMAGED',
-        quantity: 1,
-        notes: 'Outer package was fine but inner container leaked.',
-        bankAccountNumber: '1234567890',
-        bankIfsc: 'HDFC0000123',
-        bankAccountName: 'Buyer Account',
-      });
+    const requestReturnResponse = await request(app).post(`/api/orders/${order2.id}/items/${order2.items[0].id}/request-return`).set('Authorization', `Bearer ${buyerToken}`).send({
+      reason: 'DAMAGED',
+      quantity: 1,
+      notes: 'Outer package was fine but inner container leaked.',
+      bankAccountNumber: '1234567890',
+      bankIfsc: 'HDFC0000123',
+      bankAccountName: 'Buyer Account',
+    });
 
     assert.equal(requestReturnResponse.status, 200);
     assert.equal(requestReturnResponse.body.item.returnStatus, 'REQUESTED');
@@ -525,7 +503,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
     // 5. Approve return (as wholesaler)
     const approveResponse = await request(app)
       .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/approve-return`)
-      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1])}`)
+      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1], 'WHOLESALER')}`)
       .send();
 
     assert.equal(approveResponse.status, 200);
@@ -534,7 +512,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
     // 6. Receive return
     const receiveResponse = await request(app)
       .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/receive-return`)
-      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1])}`)
+      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1], 'WHOLESALER')}`)
       .send();
 
     assert.equal(receiveResponse.status, 200);
@@ -544,7 +522,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
     // 7. Settle return refund offline using BANK_TRANSFER
     const settleResponse = await request(app)
       .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/settle-refund`)
-      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1])}`)
+      .set('Authorization', `Bearer ${makeToken(fixture.wholesalerUserIds[1], 'WHOLESALER')}`)
       .send({ refundMethod: 'BANK_TRANSFER' });
 
     assert.equal(settleResponse.status, 200);
@@ -577,9 +555,7 @@ test('Scenario 2: COD multi-seller checkout and return/refund manual settlement'
       include: { account: true },
     });
     const cashPayout = returnPayoutEntries.find((e) => e.account.code === 'CASH');
-    const depositAdjustment = returnPayoutEntries.find(
-      (e) => e.account.code === 'UNRECONCILED_DEPOSITS'
-    );
+    const depositAdjustment = returnPayoutEntries.find((e) => e.account.code === 'UNRECONCILED_DEPOSITS');
     assert.ok(cashPayout);
     assert.ok(depositAdjustment);
     assert.equal(toNumber(cashPayout.amount), -300); // Outflow from CASH
@@ -624,18 +600,15 @@ test('Scenario 3: Prepaid return refund retry and dispute lifecycle role-based c
     },
     async () => {
       try {
-        const buyerToken = makeToken(fixture.buyerId);
-        const seller1Token = makeToken(fixture.wholesalerUserIds[0]);
-        const seller2Token = makeToken(fixture.wholesalerUserIds[1]);
+        const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
+        const seller1Token = makeToken(fixture.wholesalerUserIds[0], 'WHOLESALER');
+        const seller2Token = makeToken(fixture.wholesalerUserIds[1], 'WHOLESALER');
 
         // 1. Create Prepaid checkout session
-        const createSessionResponse = await request(app)
-          .post('/api/orders/prepaid/create')
-          .set('Authorization', `Bearer ${buyerToken}`)
-          .send({
-            addressId: fixture.addressId,
-            paymentMethod: 'PREPAID',
-          });
+        const createSessionResponse = await request(app).post('/api/orders/prepaid/create').set('Authorization', `Bearer ${buyerToken}`).send({
+          addressId: fixture.addressId,
+          paymentMethod: 'PREPAID',
+        });
 
         assert.equal(createSessionResponse.status, 201);
 
@@ -661,16 +634,10 @@ test('Scenario 3: Prepaid return refund retry and dispute lifecycle role-based c
         fixture.orderIds = [order1.id, order2.id];
 
         // Mark both as DELIVERED so we can request return / open disputes
-        const deliver1Response = await request(app)
-          .put(`/api/orders/${order1.id}/status`)
-          .set('Authorization', `Bearer ${seller1Token}`)
-          .send({ status: 'DELIVERED' });
+        const deliver1Response = await request(app).put(`/api/orders/${order1.id}/status`).set('Authorization', `Bearer ${seller1Token}`).send({ status: 'DELIVERED' });
         assert.equal(deliver1Response.status, 200);
 
-        const deliver2Response = await request(app)
-          .put(`/api/orders/${order2.id}/status`)
-          .set('Authorization', `Bearer ${seller2Token}`)
-          .send({ status: 'DELIVERED' });
+        const deliver2Response = await request(app).put(`/api/orders/${order2.id}/status`).set('Authorization', `Bearer ${seller2Token}`).send({ status: 'DELIVERED' });
         assert.equal(deliver2Response.status, 200);
 
         // A. PREPAID RETURN REFUND RETRY WORKFLOW on Order 2
@@ -682,28 +649,19 @@ test('Scenario 3: Prepaid return refund retry and dispute lifecycle role-based c
         assert.equal(returnReqResponse.status, 200);
 
         // Approve return
-        const returnApproveResponse = await request(app)
-          .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/approve-return`)
-          .set('Authorization', `Bearer ${seller2Token}`)
-          .send();
+        const returnApproveResponse = await request(app).post(`/api/orders/${order2.id}/items/${order2.items[0].id}/approve-return`).set('Authorization', `Bearer ${seller2Token}`).send();
         assert.equal(returnApproveResponse.status, 200);
 
         // Receive return with simulated failure
         mockRazorpay.shouldFail = true;
-        const returnReceiveFailResponse = await request(app)
-          .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/receive-return`)
-          .set('Authorization', `Bearer ${seller2Token}`)
-          .send();
+        const returnReceiveFailResponse = await request(app).post(`/api/orders/${order2.id}/items/${order2.items[0].id}/receive-return`).set('Authorization', `Bearer ${seller2Token}`).send();
         assert.equal(returnReceiveFailResponse.status, 200);
         assert.equal(returnReceiveFailResponse.body.item.returnStatus, 'RECEIVED');
         assert.equal(returnReceiveFailResponse.body.item.returnRefundStatus, 'PENDING');
 
         // Retry refund with success
         mockRazorpay.shouldFail = false;
-        const retryRefundResponse = await request(app)
-          .post(`/api/orders/${order2.id}/items/${order2.items[0].id}/retry-return-refund`)
-          .set('Authorization', `Bearer ${seller2Token}`)
-          .send();
+        const retryRefundResponse = await request(app).post(`/api/orders/${order2.id}/items/${order2.items[0].id}/retry-return-refund`).set('Authorization', `Bearer ${seller2Token}`).send();
 
         assert.equal(retryRefundResponse.status, 200);
         assert.equal(retryRefundResponse.body.item.returnStatus, 'RETURN_COMPLETED');
@@ -727,63 +685,44 @@ test('Scenario 3: Prepaid return refund retry and dispute lifecycle role-based c
 
         // Wholesaler moves dispute to UNDER_REVIEW
         const reviewResponse = await request(app)
-          .patch(
-            `/api/orders/${order1.id}/items/${order1.items[0].id}/disputes/${dispute.id}/status`
-          )
+          .patch(`/api/orders/${order1.id}/items/${order1.items[0].id}/disputes/${dispute.id}/status`)
           .set('Authorization', `Bearer ${seller1Token}`)
           .send({ status: 'UNDER_REVIEW', updatedAt: dispute.updatedAt });
         assert.equal(reviewResponse.status, 200);
         assert.equal(reviewResponse.body.dispute.status, 'UNDER_REVIEW');
 
         // Wholesaler adds internal notes
-        const noteResponse = await request(app)
-          .post(
-            `/api/orders/${order1.id}/items/${order1.items[0].id}/disputes/${dispute.id}/internal-notes`
-          )
-          .set('Authorization', `Bearer ${seller1Token}`)
-          .send({
-            note: 'Pre-shipment verification checklist looks clear.',
-            updatedAt: reviewResponse.body.dispute.updatedAt,
-          });
+        const noteResponse = await request(app).post(`/api/orders/${order1.id}/items/${order1.items[0].id}/disputes/${dispute.id}/internal-notes`).set('Authorization', `Bearer ${seller1Token}`).send({
+          note: 'Pre-shipment verification checklist looks clear.',
+          updatedAt: reviewResponse.body.dispute.updatedAt,
+        });
         assert.equal(noteResponse.status, 201);
         assert.equal(noteResponse.body.dispute.internalNotes.length, 1);
 
         // Wholesaler resolves dispute
-        const resolveResponse = await request(app)
-          .patch(
-            `/api/orders/${order1.id}/items/${order1.items[0].id}/disputes/${dispute.id}/resolve`
-          )
-          .set('Authorization', `Bearer ${seller1Token}`)
-          .send({
-            resolutionType: 'APPROVE', // Full refund
-            resolutionNotes: 'Approving return refund dispute',
-            updatedAt: noteResponse.body.dispute.updatedAt,
-          });
+        const resolveResponse = await request(app).patch(`/api/orders/${order1.id}/items/${order1.items[0].id}/disputes/${dispute.id}/resolve`).set('Authorization', `Bearer ${seller1Token}`).send({
+          resolutionType: 'APPROVE', // Full refund
+          resolutionNotes: 'Approving return refund dispute',
+          updatedAt: noteResponse.body.dispute.updatedAt,
+        });
         assert.equal(resolveResponse.status, 200);
         assert.equal(resolveResponse.body.dispute.status, 'RESOLVED');
 
         // Verify role-based serialization: customer must NOT see internalNotes, wholesaler must see them
-        const getOrdersAsBuyer = await request(app)
-          .get('/api/orders')
-          .set('Authorization', `Bearer ${buyerToken}`);
+        const getOrdersAsBuyer = await request(app).get('/api/orders').set('Authorization', `Bearer ${buyerToken}`);
         const buyerOrder1 = getOrdersAsBuyer.body.orders.find((o) => o.id === order1.id);
         assert.ok(buyerOrder1);
         const buyerDispute = buyerOrder1.disputes.find((d) => d.id === dispute.id);
         assert.ok(buyerDispute);
         assert.equal(buyerDispute.internalNotes.length, 0); // Excluded for customer role
 
-        const getOrdersAsWholesaler = await request(app)
-          .get('/api/orders')
-          .set('Authorization', `Bearer ${seller1Token}`);
+        const getOrdersAsWholesaler = await request(app).get('/api/orders').set('Authorization', `Bearer ${seller1Token}`);
         const sellerOrder1 = getOrdersAsWholesaler.body.orders.find((o) => o.id === order1.id);
         assert.ok(sellerOrder1);
         const sellerDispute = sellerOrder1.disputes.find((d) => d.id === dispute.id);
         assert.ok(sellerDispute);
         assert.equal(sellerDispute.internalNotes.length, 1); // Included for wholesaler role
-        assert.equal(
-          sellerDispute.internalNotes[0].note,
-          'Pre-shipment verification checklist looks clear.'
-        );
+        assert.equal(sellerDispute.internalNotes[0].note, 'Pre-shipment verification checklist looks clear.');
       } finally {
         await cleanupFixture(fixture);
       }

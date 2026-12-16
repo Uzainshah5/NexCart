@@ -23,9 +23,9 @@ const FAQ_DATA = [
       'You can request a return directly from your Order Details panel within 7 days of receiving the item. Once the wholesaler receives and approves the returned item, your refund will be processed back to your source account or recorded in your customer ledger.',
   },
   {
-    question: 'What is the AI Khatta ledger?',
+    question: 'How does AI Invoice OCR work?',
     answer:
-      'The AI Khatta ledger digitizes handwritten billing books using Gemini Vision. Wholesalers scan paper logs to automatically generate billing records. Customers can view their credit/debit balances in real-time on their Account dashboard.',
+      'Wholesalers can scan supplier purchase invoices directly from the Payment & Billing workspace using New Purchase (OCR). AI Vision automatically extracts the supplier details, invoice number, dates, totals, and line items to pre-fill your purchase entry.',
   },
 ];
 
@@ -44,13 +44,8 @@ export default function Faq() {
           <HelpCircle className="h-4.5 w-4.5" />
           Help Center
         </div>
-        <h1 className="text-5xl font-bold leading-none tracking-tight sm:text-6xl text-[#16171a]">
-          Frequently Asked Questions
-        </h1>
-        <p className="text-base leading-8 text-[#6C757D]">
-          Got questions? We have answers. If you do not find what you are looking for, contact our
-          support team.
-        </p>
+        <h1 className="text-5xl font-bold leading-none tracking-tight sm:text-6xl text-[#16171a]">Frequently Asked Questions</h1>
+        <p className="text-base leading-8 text-[#6C757D]">Got questions? We have answers. If you do not find what you are looking for, contact our support team.</p>
       </section>
 
       {/* Accordions */}
@@ -59,26 +54,12 @@ export default function Faq() {
           const isOpen = activeIndex === index;
           return (
             <div key={item.question} className="py-5 first:pt-0 last:pb-0">
-              <button
-                type="button"
-                onClick={() => toggleAccordion(index)}
-                className="flex w-full items-center justify-between text-left focus:outline-none"
-              >
-                <span className="text-lg font-bold tracking-tight text-[#16171a]">
-                  {item.question}
-                </span>
-                <span className="rounded-md bg-[#EFEFEF] border border-[#C0C0C0] p-2 text-[#16171a]">
-                  {isOpen ? (
-                    <ChevronUp className="h-4.5 w-4.5" />
-                  ) : (
-                    <ChevronDown className="h-4.5 w-4.5" />
-                  )}
-                </span>
+              <button type="button" onClick={() => toggleAccordion(index)} className="flex w-full items-center justify-between text-left focus:outline-none">
+                <span className="text-lg font-bold tracking-tight text-[#16171a]">{item.question}</span>
+                <span className="rounded-md bg-[#EFEFEF] border border-[#C0C0C0] p-2 text-[#16171a]">{isOpen ? <ChevronUp className="h-4.5 w-4.5" /> : <ChevronDown className="h-4.5 w-4.5" />}</span>
               </button>
 
-              {isOpen && (
-                <div className="mt-4 text-sm leading-8 text-[#6C757D] pr-12">{item.answer}</div>
-              )}
+              {isOpen && <div className="mt-4 text-sm leading-8 text-[#6C757D] pr-12">{item.answer}</div>}
             </div>
           );
         })}

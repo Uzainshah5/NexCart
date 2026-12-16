@@ -1,16 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import {
-  Building2,
-  CreditCard,
-  LayoutDashboard,
-  Landmark,
-  LogOut,
-  Menu,
-  Shield,
-  ShoppingBag,
-  X,
-} from 'lucide-react';
+import { Building2, CreditCard, LayoutDashboard, Landmark, LogOut, Menu, Shield, ShoppingBag, X } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import NotificationBell from '../components/NotificationBell';
 
@@ -60,7 +50,7 @@ export default function AdminLayout() {
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    navigate('/admin/login');
   };
 
   return (
@@ -74,9 +64,7 @@ export default function AdminLayout() {
                 <Shield className="h-5 w-5 text-[#0B0E11]" />
               </div>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F0B90B]">
-                  Super Admin
-                </p>
+                <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F0B90B]">Super Admin</p>
                 <h1 className="text-lg font-extrabold tracking-tight text-white">NexCart</h1>
               </div>
             </div>
@@ -92,19 +80,13 @@ export default function AdminLayout() {
                   key={item.name}
                   to={item.href}
                   className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-[#2B3139] text-[#F0B90B]'
-                      : 'text-[#848E9C] hover:bg-[#1E2329] hover:text-[#EAECEF]'
+                    isActive ? 'bg-[#2B3139] text-[#F0B90B]' : 'text-[#848E9C] hover:bg-[#1E2329] hover:text-[#EAECEF]'
                   }`}
                 >
                   <Icon className={`h-[18px] w-[18px] ${isActive ? 'text-[#F0B90B]' : ''}`} />
                   <div>
                     <p>{item.name}</p>
-                    <p
-                      className={`text-[11px] font-normal ${isActive ? 'text-[#B7BDC6]' : 'text-[#5E6673]'}`}
-                    >
-                      {item.description}
-                    </p>
+                    <p className={`text-[11px] font-normal ${isActive ? 'text-[#B7BDC6]' : 'text-[#5E6673]'}`}>{item.description}</p>
                   </div>
                 </Link>
               );
@@ -113,12 +95,8 @@ export default function AdminLayout() {
 
           <div className="border-t border-[#2B3139] px-4 py-4">
             <div className="rounded-lg bg-[#1E2329] p-3">
-              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#848E9C]">
-                Session
-              </p>
-              <p className="mt-1.5 text-sm font-semibold text-[#EAECEF]">
-                {user?.name || 'Super Admin'}
-              </p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#848E9C]">Session</p>
+              <p className="mt-1.5 text-sm font-semibold text-[#EAECEF]">{user?.name || 'Super Admin'}</p>
               <p className="mt-0.5 text-xs text-[#5E6673]">{user?.email}</p>
             </div>
 
@@ -148,9 +126,7 @@ export default function AdminLayout() {
                   {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
                 </button>
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F0B90B]">
-                    Control Panel
-                  </p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#F0B90B]">Control Panel</p>
                   <h2 className="text-base font-bold text-white">Super Admin Dashboard</h2>
                 </div>
               </div>
@@ -158,9 +134,7 @@ export default function AdminLayout() {
               <div className="flex items-center gap-3">
                 <NotificationBell />
                 <div className="hidden rounded-lg border border-[#2B3139] bg-[#1E2329] px-3 py-1.5 text-right sm:block">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#848E9C]">
-                    Signed in
-                  </p>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#848E9C]">Signed in</p>
                   <p className="text-xs font-medium text-[#EAECEF]">{user?.email}</p>
                 </div>
               </div>
@@ -178,11 +152,7 @@ export default function AdminLayout() {
                       key={item.name}
                       to={item.href}
                       onClick={() => setIsMobileMenuOpen(false)}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${
-                        isActive
-                          ? 'bg-[#2B3139] text-[#F0B90B]'
-                          : 'text-[#848E9C] hover:bg-[#1E2329]'
-                      }`}
+                      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium ${isActive ? 'bg-[#2B3139] text-[#F0B90B]' : 'text-[#848E9C] hover:bg-[#1E2329]'}`}
                     >
                       <Icon className="h-[18px] w-[18px]" />
                       {item.name}

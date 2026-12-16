@@ -5,7 +5,7 @@ import useAuthStore from '../../store/authStore';
 
 export const featureMeta = {
   advisor: { label: 'Business Advisor', icon: BrainCircuit },
-  khatta: { label: 'AI Khatta', icon: Camera },
+  khatta: { label: 'AI Invoice OCR', icon: Camera },
   analytics: { label: 'Advanced Analytics', icon: Activity },
   recommendations: { label: 'Recommendation Insights', icon: Sparkles },
 };
@@ -24,8 +24,7 @@ const loadRazorpayScript = () =>
     document.body.appendChild(script);
   });
 
-export const formatDateTime = (value) =>
-  value ? new Date(value).toLocaleString() : 'Not scheduled';
+export const formatDateTime = (value) => (value ? new Date(value).toLocaleString() : 'Not scheduled');
 
 const initialBillingState = {
   plans: [],
@@ -80,8 +79,7 @@ export function useWholesalerBillingState() {
     error: '',
   });
 
-  const { plans, summary, payments, supportContact, isLoading, busyAction, error, upgradeDetails } =
-    billingState;
+  const { plans, summary, payments, supportContact, isLoading, busyAction, error, upgradeDetails } = billingState;
 
   const { code: couponCode, validated: validatedCoupon, error: couponError } = coupon;
 
@@ -115,10 +113,7 @@ export function useWholesalerBillingState() {
         return next;
       });
 
-      if (
-        loadedSummary?.subscription?.plan?.code === 'STANDARD' &&
-        loadedSummary?.subscription?.status === 'ACTIVE'
-      ) {
+      if (loadedSummary?.subscription?.plan?.code === 'STANDARD' && loadedSummary?.subscription?.status === 'ACTIVE') {
         try {
           const upgradeResponse = await apiClient.get('/subscriptions/upgrade-details');
           dispatchBilling({ type: 'SET_UPGRADE_DETAILS', payload: upgradeResponse.data });
@@ -142,10 +137,7 @@ export function useWholesalerBillingState() {
     refreshBilling();
   }, []);
 
-  const currentFeatures = useMemo(
-    () => summary?.featureAccess || user?.featureAccess || {},
-    [summary, user]
-  );
+  const currentFeatures = useMemo(() => summary?.featureAccess || user?.featureAccess || {}, [summary, user]);
   const trialPlan = useMemo(() => plans.find((plan) => plan.code === 'TRIAL') || null, [plans]);
   const paidPlans = useMemo(() => plans.filter((plan) => plan.code !== 'TRIAL'), [plans]);
   const trialMeta = summary?.trialState || trialPlan?.trialMeta || null;
@@ -173,11 +165,7 @@ export function useWholesalerBillingState() {
 
   const resolvePurchaseOption = (plan) => {
     const durationMonths = selectedDurations[plan.id] || plan.purchaseOptions?.[0]?.months || 1;
-    return (
-      plan.purchaseOptions?.find((option) => option.months === durationMonths) ||
-      plan.purchaseOptions?.[0] ||
-      null
-    );
+    return plan.purchaseOptions?.find((option) => option.months === durationMonths) || plan.purchaseOptions?.[0] || null;
   };
 
   const handleDurationChange = (planId, durationMonths) => {
@@ -251,10 +239,7 @@ export function useWholesalerBillingState() {
       console.error('Subscription checkout failed:', checkoutError);
       dispatchBilling({
         type: 'SET_ERROR',
-        payload:
-          checkoutError.response?.data?.error ||
-          checkoutError.message ||
-          'Failed to start billing checkout.',
+        payload: checkoutError.response?.data?.error || checkoutError.message || 'Failed to start billing checkout.',
       });
     } finally {
       dispatchBilling({ type: 'SET_BUSY', payload: '' });
@@ -327,10 +312,7 @@ export function useWholesalerBillingState() {
       console.error('Upgrade checkout failed:', checkoutError);
       dispatchBilling({
         type: 'SET_ERROR',
-        payload:
-          checkoutError.response?.data?.error ||
-          checkoutError.message ||
-          'Failed to start upgrade checkout.',
+        payload: checkoutError.response?.data?.error || checkoutError.message || 'Failed to start upgrade checkout.',
       });
     } finally {
       dispatchBilling({ type: 'SET_BUSY', payload: '' });

@@ -2,28 +2,37 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db.js';
 import { clearAuthCookie, extractAuthToken, setAuthCookie } from '../utils/authCookies.js';
-import {
-  sendWelcomeEmail,
-  sendVerificationOtp,
-  sendPasswordResetOtp,
-  sendEmailChangeOtp,
-  checkOtpRateLimit,
-  logSecurityAudit,
-  dispatchEmailAsync,
-} from '../services/emailService.js';
-import {
-  normalizeEmail,
-  validateRegistrationPayload,
-  validateEmail,
-  validatePassword,
-} from '../utils/authValidation.js';
-import {
-  buildWholesalerAccessSummary,
-  ensureDefaultSubscriptionPlans,
-  checkAndExpireSubscription,
-} from '../services/subscriptionService.js';
+import { sendWelcomeEmail, sendVerificationOtp, sendPasswordResetOtp, sendEmailChangeOtp, checkOtpRateLimit, logSecurityAudit, dispatchEmailAsync } from '../services/emailService.js';
+import { normalizeEmail, validateRegistrationPayload, validateEmail, validatePassword } from '../utils/authValidation.js';
+import { buildWholesalerAccessSummary, ensureDefaultSubscriptionPlans, checkAndExpireSubscription } from '../services/subscriptionService.js';
 
 const isUniqueEmailConstraintError = (error) => error?.code === 'P2002';
+
+const PORTAL_ROLE_LABELS = {
+  CUSTOMER: 'Customer',
+  WHOLESALER: 'Wholesaler',
+  SUPER_ADMIN: 'Admin',
+};
+
+const normalizePortalRole = (portal) => {
+  if (portal === undefined || portal === null || String(portal).trim() === '') {
+    return null;
+  }
+
+  const normalized = String(portal).trim().toUpperCase();
+  if (normalized === 'ADMIN' || normalized === 'SUPER_ADMIN') {
+    return 'SUPER_ADMIN';
+  }
+  if (normalized === 'CUSTOMER' || normalized === 'WHOLESALER') {
+    return normalized;
+  }
+  return 'INVALID';
+};
+
+const getPortalMismatchMessage = (actualRole) => {
+  const roleLabel = PORTAL_ROLE_LABELS[actualRole] || actualRole;
+  return `Your account is registered as a ${roleLabel}. Please use the correct login portal.`;
+};
 
 export const register = async (req, res) => {
   try {
@@ -32,8 +41,7 @@ export const register = async (req, res) => {
       return res.status(400).json({ error: validation.error });
     }
 
-    const { name, email, password, role, businessName, businessPhone, taxId, businessAddress } =
-      validation.value;
+    const { name, email, password, role, businessName, businessPhone, taxId, businessAddress } = validation.value;
 
     const existingUser = await prisma.user.findFirst({
       where: {
@@ -65,8 +73,7 @@ export const register = async (req, res) => {
 
     if (role === 'WHOLESALER') {
       return res.status(201).json({
-        message:
-          'Application submitted. Please verify your email using the OTP sent to your inbox.',
+        message: 'Application submitted. Please verify your email using the OTP sent to your inbox.',
         applicationSubmitted: true,
         email,
       });
@@ -86,10 +93,19 @@ export const register = async (req, res) => {
   }
 };
 
+export const registerForPortal = (forcedRole) => (req, res) => register({ ...req, body: { ...(req.body || {}), role: forcedRole } }, res);
+
+export const loginForPortal = (portalRole) => (req, res) => login({ ...req, portalRole }, res);
+
 export const login = async (req, res) => {
   try {
     const email = normalizeEmail(req.body?.email);
     const { password } = req.body || {};
+    const expectedRole = normalizePortalRole(req.portalRole ?? req.body?.portal ?? req.body?.expectedRole);
+
+    if (expectedRole === 'INVALID') {
+      return res.status(400).json({ error: 'Invalid login portal specified.' });
+    }
 
     if (!email || !password) {
       return res.status(401).json({ error: 'Invalid email or password' });
@@ -126,10 +142,16 @@ export const login = async (req, res) => {
         const reg = JSON.parse(pendingOtp.pendingData);
         const isMatch = await bcrypt.compare(password, reg.password);
         if (isMatch) {
+          if (expectedRole && reg.role !== expectedRole) {
+            logSecurityAudit('LOGIN_BLOCKED_PORTAL_MISMATCH', {
+              email,
+              expectedRole,
+              actualRole: reg.role,
+            });
+            return res.status(403).json({ error: getPortalMismatchMessage(reg.role) });
+          }
           logSecurityAudit('LOGIN_BLOCKED_UNVERIFIED', { email });
-          return res
-            .status(403)
-            .json({ error: 'Please verify your email address before logging in.' });
+          return res.status(403).json({ error: 'Please verify your email address before logging in.' });
         }
       }
       return res.status(401).json({ error: 'Invalid email or password' });
@@ -138,6 +160,15 @@ export const login = async (req, res) => {
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
       return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    if (expectedRole && user.role !== expectedRole) {
+      logSecurityAudit('LOGIN_BLOCKED_PORTAL_MISMATCH', {
+        email,
+        expectedRole,
+        actualRole: user.role,
+      });
+      return res.status(403).json({ error: getPortalMismatchMessage(user.role) });
     }
 
     if (!user.emailVerified) {
@@ -151,17 +182,12 @@ export const login = async (req, res) => {
       user.wholesalerProfile = wholesalerProfile;
     }
 
-    const wholesalerSummary =
-      user.role === 'WHOLESALER' && user.wholesalerProfile
-        ? buildWholesalerAccessSummary(user.wholesalerProfile)
-        : null;
+    const wholesalerSummary = user.role === 'WHOLESALER' && user.wholesalerProfile ? buildWholesalerAccessSummary(user.wholesalerProfile) : null;
 
     const payload = {
       userId: user.id,
       role: user.role,
-      ...(user.role === 'WHOLESALER' && user.wholesalerProfile
-        ? { wholesalerId: user.wholesalerProfile.id }
-        : {}),
+      ...(user.role === 'WHOLESALER' && user.wholesalerProfile ? { wholesalerId: user.wholesalerProfile.id } : {}),
     };
 
     const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
@@ -244,10 +270,7 @@ export const getProfile = async (req, res) => {
       user.wholesalerProfile = wholesalerProfile;
     }
 
-    const wholesalerSummary =
-      user.role === 'WHOLESALER' && user.wholesalerProfile
-        ? buildWholesalerAccessSummary(user.wholesalerProfile)
-        : null;
+    const wholesalerSummary = user.role === 'WHOLESALER' && user.wholesalerProfile ? buildWholesalerAccessSummary(user.wholesalerProfile) : null;
 
     res.status(200).json({
       user: {
@@ -300,9 +323,7 @@ export const logout = async (req, res) => {
     }
 
     const decoded = jwt.decode(token);
-    const expiresAt = decoded?.exp
-      ? new Date(decoded.exp * 1000)
-      : new Date(Date.now() + 60 * 60 * 1000);
+    const expiresAt = decoded?.exp ? new Date(decoded.exp * 1000) : new Date(Date.now() + 60 * 60 * 1000);
 
     await prisma.blacklistedToken.upsert({
       where: { token },
@@ -324,7 +345,13 @@ export const logout = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const userId = req.user.userId;
-    const { name, email, currentPassword, newPassword } = req.body || {};
+    const { name, email, currentPassword, newPassword, role: requestedRole, wholesalerProfile: requestedWholesalerProfile, businessProfile: requestedBusinessProfile } = req.body || {};
+
+    if (requestedRole !== undefined || requestedWholesalerProfile !== undefined || requestedBusinessProfile !== undefined) {
+      return res.status(403).json({
+        error: 'Account role cannot be modified. Please create a new account with the desired account type.',
+      });
+    }
 
     const user = await prisma.user.findUnique({
       where: { id: userId },
@@ -403,10 +430,7 @@ export const updateProfile = async (req, res) => {
         updatedUser.wholesalerProfile = wholesalerProfile;
       }
 
-      const wholesalerSummary =
-        updatedUser.role === 'WHOLESALER' && updatedUser.wholesalerProfile
-          ? buildWholesalerAccessSummary(updatedUser.wholesalerProfile)
-          : null;
+      const wholesalerSummary = updatedUser.role === 'WHOLESALER' && updatedUser.wholesalerProfile ? buildWholesalerAccessSummary(updatedUser.wholesalerProfile) : null;
 
       return res.status(200).json({
         message: 'Profile updated successfully',
@@ -453,10 +477,7 @@ export const updateProfile = async (req, res) => {
       user.wholesalerProfile = wholesalerProfile;
     }
 
-    const wholesalerSummary =
-      user.role === 'WHOLESALER' && user.wholesalerProfile
-        ? buildWholesalerAccessSummary(user.wholesalerProfile)
-        : null;
+    const wholesalerSummary = user.role === 'WHOLESALER' && user.wholesalerProfile ? buildWholesalerAccessSummary(user.wholesalerProfile) : null;
 
     res.status(200).json({
       message: 'No changes made',
@@ -727,11 +748,7 @@ export const verifyOtp = async (req, res) => {
     res.status(200).json(result);
   } catch (error) {
     console.error('VERIFY OTP ERROR:', error);
-    const isClientErr =
-      error.message.includes('expired') ||
-      error.message.includes('Invalid') ||
-      error.message.includes('Too many') ||
-      error.message.includes('found');
+    const isClientErr = error.message.includes('expired') || error.message.includes('Invalid') || error.message.includes('Too many') || error.message.includes('found');
     res.status(isClientErr ? 400 : 500).json({ error: error.message });
   }
 };
@@ -775,10 +792,7 @@ export const resetPassword = async (req, res) => {
       return res.status(400).json({ error: 'Invalid or expired password reset token.' });
     }
 
-    if (
-      decoded.purpose !== 'PASSWORD_RESET' ||
-      normalizeEmail(decoded.email) !== normalizeEmail(email)
-    ) {
+    if (decoded.purpose !== 'PASSWORD_RESET' || normalizeEmail(decoded.email) !== normalizeEmail(email)) {
       logSecurityAudit('PASSWORD_RESET_FAILED', { email, reason: 'Token payload mismatch' });
       return res.status(400).json({ error: 'Invalid or expired password reset token.' });
     }
@@ -790,9 +804,7 @@ export const resetPassword = async (req, res) => {
     });
 
     logSecurityAudit('PASSWORD_RESET_COMPLETED', { email });
-    res
-      .status(200)
-      .json({ message: 'Password reset successful. Please log in with your new password.' });
+    res.status(200).json({ message: 'Password reset successful. Please log in with your new password.' });
   } catch (error) {
     console.error('RESET PASSWORD ERROR:', error);
     res.status(500).json({ error: 'Failed to reset password.' });
@@ -857,9 +869,7 @@ export const requestEmailChange = async (req, res) => {
   } catch (error) {
     console.error('REQUEST EMAIL CHANGE ERROR:', error);
     const isRateLimit = error.message?.includes('Limit') || error.message?.includes('wait');
-    res
-      .status(isRateLimit ? 429 : 500)
-      .json({ error: error.message || 'Failed to initiate email change.' });
+    res.status(isRateLimit ? 429 : 500).json({ error: error.message || 'Failed to initiate email change.' });
   }
 };
 
@@ -890,9 +900,7 @@ export const verifyOldEmailOtp = async (req, res) => {
     });
 
     if (!otpRecord) {
-      return res
-        .status(400)
-        .json({ error: 'No pending email change request found. Please start again.' });
+      return res.status(400).json({ error: 'No pending email change request found. Please start again.' });
     }
 
     if (new Date() > new Date(otpRecord.expiresAt)) {
@@ -945,11 +953,7 @@ export const verifyOldEmailOtp = async (req, res) => {
 
     // Send OTP to the new email
     const newPendingData = { newEmail: pendingData.newEmail, userId, oldEmailVerified: true };
-    const newOtp = await generateAndSaveOtp(
-      pendingData.newEmail,
-      'EMAIL_CHANGE_NEW',
-      newPendingData
-    );
+    const newOtp = await generateAndSaveOtp(pendingData.newEmail, 'EMAIL_CHANGE_NEW', newPendingData);
     dispatchEmailAsync(() => sendEmailChangeOtp(pendingData.newEmail, newOtp, false));
 
     logSecurityAudit('EMAIL_CHANGE_OLD_VERIFIED', {
@@ -959,8 +963,7 @@ export const verifyOldEmailOtp = async (req, res) => {
     });
 
     res.status(200).json({
-      message:
-        'Current email verified. A verification code has been sent to your new email address.',
+      message: 'Current email verified. A verification code has been sent to your new email address.',
       newEmail: pendingData.newEmail,
     });
   } catch (error) {
@@ -1007,9 +1010,7 @@ export const verifyNewEmailOtp = async (req, res) => {
     if (new Date() > new Date(otpRecord.expiresAt)) {
       await prisma.emailOTP.delete({ where: { id: otpRecord.id } });
       logSecurityAudit('OTP_EXPIRED', { email: normalizedNewEmail, purpose: 'EMAIL_CHANGE_NEW' });
-      return res
-        .status(400)
-        .json({ error: 'OTP has expired. Please start the email change process again.' });
+      return res.status(400).json({ error: 'OTP has expired. Please start the email change process again.' });
     }
 
     const isMatch = await bcrypt.compare(otp, otpRecord.otpHash);
@@ -1077,10 +1078,7 @@ export const verifyNewEmailOtp = async (req, res) => {
       updatedUser.wholesalerProfile = wholesalerProfile;
     }
 
-    const wholesalerSummary =
-      updatedUser.role === 'WHOLESALER' && updatedUser.wholesalerProfile
-        ? buildWholesalerAccessSummary(updatedUser.wholesalerProfile)
-        : null;
+    const wholesalerSummary = updatedUser.role === 'WHOLESALER' && updatedUser.wholesalerProfile ? buildWholesalerAccessSummary(updatedUser.wholesalerProfile) : null;
 
     logSecurityAudit('EMAIL_CHANGE_COMPLETED', {
       userId,
@@ -1115,8 +1113,6 @@ export const verifyNewEmailOtp = async (req, res) => {
   } catch (error) {
     console.error('VERIFY NEW EMAIL OTP ERROR:', error);
     const isRateLimit = error.message?.includes('Limit') || error.message?.includes('wait');
-    res
-      .status(isRateLimit ? 429 : 500)
-      .json({ error: error.message || 'Failed to verify new email.' });
+    res.status(isRateLimit ? 429 : 500).json({ error: error.message || 'Failed to verify new email.' });
   }
 };

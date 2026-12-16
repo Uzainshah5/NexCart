@@ -1,16 +1,6 @@
 import { useState, useTransition } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  X,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Sparkles,
-  ShieldCheck,
-  Truck,
-  CreditCard,
-  Store,
-} from 'lucide-react';
+import { X, ArrowRight, Eye, EyeOff, Sparkles, ShieldCheck, Truck, CreditCard, Store } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import { toast } from 'sonner';
 import apiClient from '../api/axios.js';
@@ -34,9 +24,7 @@ function validateRegistrationForm(formData) {
   if (!emailPattern.test(email)) return 'Enter a valid email address.';
   if (!formData.password) return 'Password is required.';
 
-  const passwordMessage = passwordChecks.find(
-    ({ pattern }) => !pattern.test(formData.password)
-  )?.message;
+  const passwordMessage = passwordChecks.find(({ pattern }) => !pattern.test(formData.password))?.message;
   if (passwordMessage) return passwordMessage;
 
   if (formData.password !== formData.confirmPassword) {
@@ -76,13 +64,13 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 
     startTransition(async () => {
       try {
-        await login(email.trim().toLowerCase(), password);
+        await login(email.trim().toLowerCase(), password, 'CUSTOMER');
         toast.success('Successfully logged in!');
         onClose();
         if (onSuccess) onSuccess();
       } catch (err) {
         const errMsg = err.response?.data?.error || 'Invalid email or password.';
-        if (err.response?.status === 403 || errMsg.includes('verify')) {
+        if (errMsg.toLowerCase().includes('verify')) {
           setFormError(
             <span>
               {errMsg}{' '}
@@ -159,7 +147,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 
         // Auto login if we have password
         if (tempVerifyData.password) {
-          await login(tempVerifyData.email, tempVerifyData.password);
+          await login(tempVerifyData.email, tempVerifyData.password, 'CUSTOMER');
           toast.success('Successfully logged in!');
           onClose();
           if (onSuccess) onSuccess();
@@ -190,10 +178,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-      <div
-        className="relative w-full max-w-md overflow-y-auto max-h-[90vh] rounded-3xl border border-[#e2e8f0] bg-white p-8 shadow-2xl transition-all"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="relative w-full max-w-md overflow-y-auto max-h-[90vh] rounded-3xl border border-[#e2e8f0] bg-white p-8 shadow-2xl transition-all" onClick={(e) => e.stopPropagation()}>
         {/* Close Button */}
         <button
           type="button"
@@ -209,9 +194,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
           <div className="inline-flex items-center justify-center gap-1.5 font-black text-2xl tracking-tight text-[#1e293b]">
             Nex<span className="text-[#4f46e5]">Cart</span>
           </div>
-          <p className="mt-1 text-xs text-[#64748b]">
-            Access the wholesale-to-consumer marketplace
-          </p>
+          <p className="mt-1 text-xs text-[#64748b]">Access the wholesale-to-consumer marketplace</p>
 
           {activeTab !== 'verify-otp' && (
             <div className="mt-6 grid grid-cols-2 gap-1.5 p-1.5 bg-[#f8fafc] rounded-2xl border border-[#cbd5e1]">
@@ -222,9 +205,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                   setFormError('');
                 }}
                 className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                  activeTab === 'login'
-                    ? 'bg-[#4f46e5] text-white shadow-md shadow-[#4f46e5]/20'
-                    : 'text-[#64748b] hover:text-[#1e293b]'
+                  activeTab === 'login' ? 'bg-[#4f46e5] text-white shadow-md shadow-[#4f46e5]/20' : 'text-[#64748b] hover:text-[#1e293b]'
                 }`}
               >
                 Sign In
@@ -236,9 +217,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
                   setFormError('');
                 }}
                 className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                  activeTab === 'register'
-                    ? 'bg-[#4f46e5] text-white shadow-md shadow-[#4f46e5]/20'
-                    : 'text-[#64748b] hover:text-[#1e293b]'
+                  activeTab === 'register' ? 'bg-[#4f46e5] text-white shadow-md shadow-[#4f46e5]/20' : 'text-[#64748b] hover:text-[#1e293b]'
                 }`}
               >
                 Create Account
@@ -250,7 +229,12 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
         {/* Error Banner */}
         {formError && (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600 animate-shake">
-            {formError}
+            <p>{formError}</p>
+            {typeof formError === 'string' && formError.includes('correct login portal') && (
+              <Link to="/wholesaler/login" onClick={handleClose} className="mt-1.5 inline-block underline font-bold text-[#4f46e5] hover:text-[#4338ca]">
+                Go to Wholesaler Login Portal
+              </Link>
+            )}
           </div>
         )}
 
@@ -267,15 +251,9 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
             tempVerifyEmail={tempVerifyData?.email}
           />
         ) : activeTab === 'login' ? (
-          <LoginForm
-            key={tempVerifyData?.email || 'login'}
-            onSubmit={handleLoginSubmit}
-            isPending={isPending}
-            initialEmail={tempVerifyData?.email || ''}
-            onClose={handleClose}
-          />
+          <LoginForm key={tempVerifyData?.email || 'login'} onSubmit={handleLoginSubmit} isPending={isPending} initialEmail={tempVerifyData?.email || ''} onClose={handleClose} />
         ) : (
-          <RegisterForm onSubmit={handleRegisterSubmit} isPending={isPending} />
+          <RegisterForm onSubmit={handleRegisterSubmit} isPending={isPending} onClose={handleClose} />
         )}
       </div>
     </div>
@@ -285,10 +263,7 @@ export default function AuthModal({ isOpen, onClose, onSuccess }) {
 function FormField({ label, children, htmlFor }) {
   return (
     <div>
-      <label
-        htmlFor={htmlFor}
-        className="block text-xs font-bold uppercase tracking-wider text-[#64748b] mb-1.5"
-      >
+      <label htmlFor={htmlFor} className="block text-xs font-bold uppercase tracking-wider text-[#64748b] mb-1.5">
         {label}
       </label>
       <div className="mt-1">{children}</div>
@@ -325,17 +300,10 @@ function LoginForm({ onSubmit, isPending, initialEmail, onClose }) {
 
       <div>
         <div className="flex items-center justify-between mb-1.5">
-          <label
-            htmlFor="modal-login-password"
-            className="block text-xs font-bold uppercase tracking-wider text-[#64748b]"
-          >
+          <label htmlFor="modal-login-password" className="block text-xs font-bold uppercase tracking-wider text-[#64748b]">
             Password
           </label>
-          <Link
-            to="/forgot-password"
-            onClick={onClose}
-            className="text-xs font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors"
-          >
+          <Link to="/forgot-password" onClick={onClose} className="text-xs font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors">
             Forgot password?
           </Link>
         </div>
@@ -373,7 +341,7 @@ function LoginForm({ onSubmit, isPending, initialEmail, onClose }) {
   );
 }
 
-function RegisterForm({ onSubmit, isPending }) {
+function RegisterForm({ onSubmit, isPending, onClose }) {
   const [registerData, setRegisterData] = useState({
     name: '',
     email: '',
@@ -385,45 +353,17 @@ function RegisterForm({ onSubmit, isPending }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    onSubmit(registerData);
+    onSubmit({ ...registerData, role: 'CUSTOMER' });
   };
 
   return (
     <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-      {/* Role Selection Buttons */}
-      <div className="grid grid-cols-2 gap-3">
-        <button
-          type="button"
-          onClick={() => setRegisterData({ ...registerData, role: 'CUSTOMER' })}
-          className={`flex flex-col rounded-xl border p-3 text-left transition-all ${
-            registerData.role === 'CUSTOMER'
-              ? 'border-[#4f46e5] bg-[#4f46e5] text-white shadow-md shadow-[#4f46e5]/20'
-              : 'border-[#e2e8f0] bg-[#f8fafc] text-[#0f172a] hover:border-[#cbd5e1]'
-          }`}
-        >
-          <span className="text-xs font-black tracking-tight">Buy Products</span>
-          <span
-            className={`text-[10px] mt-0.5 ${registerData.role === 'CUSTOMER' ? 'text-white/80' : 'text-[#64748b]'}`}
-          >
-            Customer
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setRegisterData({ ...registerData, role: 'WHOLESALER' })}
-          className={`flex flex-col rounded-xl border p-3 text-left transition-all ${
-            registerData.role === 'WHOLESALER'
-              ? 'border-[#1e1b4b] bg-[#1e1b4b] text-white shadow-md shadow-[#1e1b4b]/20'
-              : 'border-[#e2e8f0] bg-[#f8fafc] text-[#0f172a] hover:border-[#cbd5e1]'
-          }`}
-        >
-          <span className="text-xs font-black tracking-tight">Sell Products</span>
-          <span
-            className={`text-[10px] mt-0.5 ${registerData.role === 'WHOLESALER' ? 'text-white/80' : 'text-[#64748b]'}`}
-          >
-            Wholesaler
-          </span>
-        </button>
+      <div className="rounded-xl border border-[#e2e8f0] bg-[#f8fafc] px-4 py-2.5 text-xs text-[#475569]">
+        Creating a <span className="font-bold text-[#1e293b]">Customer</span> account. Looking to sell wholesale?{' '}
+        <Link to="/wholesaler/register" onClick={onClose} className="font-bold text-[#4f46e5] underline">
+          Register as a Wholesaler
+        </Link>
+        .
       </div>
 
       <FormField label="Full Name" htmlFor="modal-register-name">
@@ -541,19 +481,10 @@ function VerifyOtpForm({ onSubmit, onResendOtp, onBackToSignIn, isPending, tempV
       </button>
 
       <div className="flex justify-between items-center mt-5 text-xs">
-        <button
-          type="button"
-          onClick={onResendOtp}
-          disabled={isPending}
-          className="font-bold text-[#4f46e5] hover:text-[#4338ca] disabled:opacity-50 transition-colors"
-        >
+        <button type="button" onClick={onResendOtp} disabled={isPending} className="font-bold text-[#4f46e5] hover:text-[#4338ca] disabled:opacity-50 transition-colors">
           Resend code
         </button>
-        <button
-          type="button"
-          onClick={onBackToSignIn}
-          className="text-[#64748b] hover:text-[#1e293b] transition-colors"
-        >
+        <button type="button" onClick={onBackToSignIn} className="text-[#64748b] hover:text-[#1e293b] transition-colors">
           Back to Sign In
         </button>
       </div>

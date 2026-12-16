@@ -19,6 +19,7 @@ const getToken = () =>
   jwt.sign(
     {
       userId: 'user-1',
+      role: 'CUSTOMER',
     },
     process.env.JWT_SECRET
   );
@@ -69,21 +70,18 @@ test('POST /api/addresses rejects duplicate saved addresses after normalization'
     ],
   });
 
-  const response = await request(app)
-    .post('/api/addresses')
-    .set('Authorization', `Bearer ${getToken()}`)
-    .send({
-      fullName: '  Asha Patel  ',
-      phone: '98765 43210',
-      addressLine1: '221   Market Road',
-      addressLine2: 'Floor 2',
-      landmark: 'Near Lake',
-      city: 'Pune',
-      state: 'Maharashtra',
-      postalCode: '411001',
-      country: 'India',
-      locality: 'Shivajinagar',
-    });
+  const response = await request(app).post('/api/addresses').set('Authorization', `Bearer ${getToken()}`).send({
+    fullName: '  Asha Patel  ',
+    phone: '98765 43210',
+    addressLine1: '221   Market Road',
+    addressLine2: 'Floor 2',
+    landmark: 'Near Lake',
+    city: 'Pune',
+    state: 'Maharashtra',
+    postalCode: '411001',
+    country: 'India',
+    locality: 'Shivajinagar',
+  });
 
   assert.equal(response.status, 400);
   assert.match(response.body.error, /already saved/i);

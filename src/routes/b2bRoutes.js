@@ -14,12 +14,7 @@ import {
   getWholesalerProfile,
   getBuyerCreditStatus,
 } from '../controllers/b2bController.js';
-import {
-  authenticate,
-  requireRoles,
-  requireSuperAdmin,
-  requireWholesaler,
-} from '../middlewares/authMiddleware.js';
+import { authenticate, requireCustomer, requireRoles, requireSuperAdmin, requireWholesaler } from '../middlewares/authMiddleware.js';
 
 const router = express.Router();
 
@@ -27,13 +22,13 @@ const router = express.Router();
 router.use(authenticate);
 
 // 1. Onboarding Routes
-router.post('/register', registerB2BProfile);
+router.post('/register', requireCustomer, registerB2BProfile);
 router.get('/applications', requireSuperAdmin, getBusinessApplications);
 router.post('/admin/approve/:id', requireSuperAdmin, adminApproveB2B);
 
 // 2. RFQ Negotiation Routes
-router.post('/rfq', requireRoles('CUSTOMER'), createRfq);
-router.get('/rfq', getRfqs);
+router.post('/rfq', requireCustomer, createRfq);
+router.get('/rfq', requireRoles('CUSTOMER', 'WHOLESALER', 'SUPER_ADMIN'), getRfqs);
 router.patch('/rfq/:id', requireWholesaler, respondToRfq);
 router.post('/rfq/:id/accept', requireRoles('CUSTOMER'), acceptQuote);
 router.post('/rfq/:id/buyer-respond', requireRoles('CUSTOMER'), buyerRespondToRfq);

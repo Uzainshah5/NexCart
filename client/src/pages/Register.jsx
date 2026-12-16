@@ -1,26 +1,22 @@
 import { useState, useEffect, useReducer } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Store } from 'lucide-react';
 import useAuthStore from '../store/authStore';
 import apiClient from '../api/axios.js';
-import {
-  RegisterHeroBanner,
-  RegisterOtpStep,
-  RegisterFormFields,
-} from '../components/auth/RegisterComponents';
-import {
-  validateRegistrationForm,
-  initialOtpState,
-  otpReducer,
-} from '../components/auth/registerValidation';
+import { RegisterHeroBanner, RegisterOtpStep, RegisterFormFields } from '../components/auth/RegisterComponents';
+import { validateRegistrationForm, initialOtpState, otpReducer } from '../components/auth/registerValidation';
 
-export default function Register() {
+export default function Register({ defaultRole = 'CUSTOMER', lockRole = false }) {
+  const [searchParams] = useSearchParams();
+  const requestedRole = searchParams.get('role')?.toUpperCase();
+  const initialRole = lockRole ? defaultRole : requestedRole === 'WHOLESALER' || requestedRole === 'CUSTOMER' ? requestedRole : defaultRole;
+
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'CUSTOMER',
+    role: initialRole,
     businessName: '',
     businessPhone: '',
     taxId: '',
@@ -31,11 +27,12 @@ export default function Register() {
   const [otpState, dispatchOtp] = useReducer(otpReducer, initialOtpState);
 
   const navigate = useNavigate();
-  const { register, login, isLoading, error, clearError } = useAuthStore();
+  const { register, login, isAuthenticated, user: activeUser, isLoading, error, clearError } = useAuthStore();
 
   useEffect(() => {
     clearError();
-  }, [clearError]);
+    setFormData((current) => ({ ...current, role: initialRole }));
+  }, [clearError, initialRole]);
 
   const handleChange = (e) => {
     setFormData((c) => ({ ...c, [e.target.name]: e.target.value }));
@@ -59,6 +56,7 @@ export default function Register() {
         payload: {
           email: formData.email.trim().toLowerCase(),
           password: formData.password,
+          role: formData.role,
         },
       });
       setSuccessMessage('Verification code sent to your email.');
@@ -82,7 +80,7 @@ export default function Register() {
         purpose: 'VERIFICATION',
       });
       setSuccessMessage('Verified! Logging you in...');
-      const user = await login(otpState.tempData.email, otpState.tempData.password);
+      const user = await login(otpState.tempData.email, otpState.tempData.password, otpState.tempData.role || formData.role);
       if (user.role === 'SUPER_ADMIN') navigate('/admin');
       else if (user.role === 'WHOLESALER') navigate('/wholesaler');
       else navigate('/store');
@@ -115,6 +113,12 @@ export default function Register() {
     }
   };
 
+  if (isAuthenticated && activeUser) {
+    if (activeUser.role === 'SUPER_ADMIN') return <Navigate to="/admin" replace />;
+    if (activeUser.role === 'WHOLESALER') return <Navigate to="/wholesaler" replace />;
+    return <Navigate to="/store" replace />;
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-indigo-50/70 via-slate-50 to-orange-50/50 relative overflow-hidden text-[#1e293b] flex items-center justify-center p-4 sm:p-6 lg:p-10 selection:bg-[#4f46e5] selection:text-white">
       {/* Light Ambient Color Blobs */}
@@ -129,9 +133,7 @@ export default function Register() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-2xl font-black tracking-tight text-[#1e293b]">Create account</h2>
-              <p className="mt-0.5 text-xs font-medium text-[#64748b]">
-                Get started on NexCart in under a minute
-              </p>
+              <p className="mt-0.5 text-xs font-medium text-[#64748b]">Get started on NexCart in under a minute</p>
             </div>
             <Link
               to="/store"
@@ -142,46 +144,19 @@ export default function Register() {
             </Link>
           </div>
 
-          {validationError && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
-              {validationError}
-            </div>
-          )}
-          {error && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">
-              {error}
-            </div>
-          )}
-          {successMessage && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
-              {successMessage}
-            </div>
-          )}
+          {validationError && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">{validationError}</div>}
+          {error && <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-600">{error}</div>}
+          {successMessage && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">{successMessage}</div>}
 
           {otpState.show ? (
-            <RegisterOtpStep
-              otpState={otpState}
-              handleOtpSubmit={handleOtpSubmit}
-              dispatchOtp={dispatchOtp}
-              handleResendOtp={handleResendOtp}
-              setSuccessMessage={setSuccessMessage}
-            />
+            <RegisterOtpStep otpState={otpState} handleOtpSubmit={handleOtpSubmit} dispatchOtp={dispatchOtp} handleResendOtp={handleResendOtp} setSuccessMessage={setSuccessMessage} />
           ) : (
-            <RegisterFormFields
-              formData={formData}
-              setFormData={setFormData}
-              handleChange={handleChange}
-              handleSubmit={handleSubmit}
-              isLoading={isLoading}
-            />
+            <RegisterFormFields formData={formData} setFormData={setFormData} handleChange={handleChange} handleSubmit={handleSubmit} isLoading={isLoading} lockRole={lockRole} />
           )}
 
           <p className="mt-6 text-xs text-[#64748b] text-center">
             Already have an account?{' '}
-            <Link
-              to="/login"
-              className="font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors"
-            >
+            <Link to={formData.role === 'WHOLESALER' ? '/wholesaler/login' : '/login'} className="font-bold text-[#4f46e5] hover:text-[#4338ca] transition-colors">
               Sign in
             </Link>
           </p>

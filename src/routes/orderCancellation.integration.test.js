@@ -6,42 +6,32 @@ import request from 'supertest';
 import Razorpay from 'razorpay';
 import { app } from '../app.js';
 import { prisma } from '../config/db.js';
-import {
-  cancelOrderItemForCustomer,
-  retryOrderItemRefundForCustomer,
-} from '../services/orderCancellationService.js';
+import { cancelOrderItemForCustomer, retryOrderItemRefundForCustomer } from '../services/orderCancellationService.js';
 import { handleRazorpayWebhook } from '../services/razorpayWebhookService.js';
 
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
 process.env.RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID || 'rzp_test_key';
 process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'rzp_test_secret';
-process.env.RAZORPAY_WEBHOOK_SECRET =
-  process.env.RAZORPAY_WEBHOOK_SECRET || 'rzp_test_webhook_secret';
+process.env.RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET || 'rzp_test_webhook_secret';
 
 const toNumber = (value) => Number(value);
 
-const makeToken = (userId) =>
+const makeToken = (userId, role) =>
   jwt.sign(
     {
       userId,
+      role,
     },
     process.env.JWT_SECRET
   );
 
-const signPayment = ({ razorpayOrderId, razorpayPaymentId }) =>
-  crypto
-    .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-    .update(`${razorpayOrderId}|${razorpayPaymentId}`)
-    .digest('hex');
+const signPayment = ({ razorpayOrderId, razorpayPaymentId }) => crypto.createHmac('sha256', process.env.RAZORPAY_KEY_SECRET).update(`${razorpayOrderId}|${razorpayPaymentId}`).digest('hex');
 
-const signWebhook = (payload) =>
-  crypto.createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(payload).digest('hex');
+const signWebhook = (payload) => crypto.createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET).update(payload).digest('hex');
 
-const createTag = (label) =>
-  `itest-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const createTag = (label) => `itest-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const getRazorpayApiPrototype = () =>
-  Object.getPrototypeOf(new Razorpay({ key_id: 'x', key_secret: 'y' }).api);
+const getRazorpayApiPrototype = () => Object.getPrototypeOf(new Razorpay({ key_id: 'x', key_secret: 'y' }).api);
 
 const withMockedRazorpayPost = async (mockHandler, run) => {
   const apiPrototype = getRazorpayApiPrototype();
@@ -263,10 +253,7 @@ const createCheckoutFixture = async (tag) => {
   };
 };
 
-const createPrepaidOrderFixture = async (
-  tag,
-  { items, orderStatus = 'PENDING', paymentStatus = 'PAID' } = {}
-) => {
+const createPrepaidOrderFixture = async (tag, { items, orderStatus = 'PENDING', paymentStatus = 'PAID' } = {}) => {
   const buyer = await prisma.user.create({
     data: {
       email: `${tag}-buyer@example.com`,
@@ -335,8 +322,7 @@ const createPrepaidOrderFixture = async (
           subtotalAtPurchase: item.unitPrice * item.quantity,
           recommendationId: item.recommendationId || null,
           status: item.status || 'ACTIVE',
-          refundStatus:
-            item.refundStatus || (item.status === 'CANCELLED' ? 'PROCESSING' : 'NOT_APPLICABLE'),
+          refundStatus: item.refundStatus || (item.status === 'CANCELLED' ? 'PROCESSING' : 'NOT_APPLICABLE'),
           refundReference: item.refundReference || null,
           refundFailureReason: item.refundFailureReason || null,
           refundRequestedAt: item.refundRequestedAt || null,
@@ -408,16 +394,13 @@ test('prepaid checkout to item cancellation updates database, seller stats, and 
     },
     async () => {
       try {
-        const buyerToken = makeToken(fixture.buyerId);
-        const sellerToken = makeToken(fixture.sellerUserId);
+        const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
+        const sellerToken = makeToken(fixture.sellerUserId, 'WHOLESALER');
 
-        const createResponse = await request(app)
-          .post('/api/orders/prepaid/create')
-          .set('Authorization', `Bearer ${buyerToken}`)
-          .send({
-            addressId: fixture.addressId,
-            paymentMethod: 'PREPAID',
-          });
+        const createResponse = await request(app).post('/api/orders/prepaid/create').set('Authorization', `Bearer ${buyerToken}`).send({
+          addressId: fixture.addressId,
+          paymentMethod: 'PREPAID',
+        });
 
         assert.equal(createResponse.status, 201);
         assert.equal(createResponse.body.razorpayOrderId, `rzp_order_${tag}`);
@@ -440,24 +423,15 @@ test('prepaid checkout to item cancellation updates database, seller stats, and 
         const createdOrder = verifyResponse.body.orders[0];
         fixture.orderIds = [createdOrder.id];
 
-        const itemToCancel = createdOrder.items.find(
-          (item) => item.productId === fixture.productAId
-        );
+        const itemToCancel = createdOrder.items.find((item) => item.productId === fixture.productAId);
         assert.ok(itemToCancel);
 
-        const beforeStatsResponse = await request(app)
-          .get('/api/stats/advanced-summary?timeframe=monthly')
-          .set('Authorization', `Bearer ${sellerToken}`);
+        const beforeStatsResponse = await request(app).get('/api/stats/advanced-summary?timeframe=monthly').set('Authorization', `Bearer ${sellerToken}`);
         assert.equal(beforeStatsResponse.status, 200);
-        const beforeRevenue = beforeStatsResponse.body.chartData.reduce(
-          (sum, entry) => sum + Number(entry.revenue || 0),
-          0
-        );
+        const beforeRevenue = beforeStatsResponse.body.chartData.reduce((sum, entry) => sum + Number(entry.revenue || 0), 0);
         assert.equal(beforeRevenue, 1200);
 
-        const beforeRecommendationResponse = await request(app)
-          .get('/api/recommendations/analytics')
-          .set('Authorization', `Bearer ${sellerToken}`);
+        const beforeRecommendationResponse = await request(app).get('/api/recommendations/analytics').set('Authorization', `Bearer ${sellerToken}`);
         assert.equal(beforeRecommendationResponse.status, 200);
         assert.equal(beforeRecommendationResponse.body.eventCounts.purchase, 4);
 
@@ -499,10 +473,7 @@ test('prepaid checkout to item cancellation updates database, seller stats, and 
 
         assert.equal(activeItem.status, 'ACTIVE');
 
-        const [productA, productB] = await Promise.all([
-          prisma.product.findUnique({ where: { id: fixture.productAId } }),
-          prisma.product.findUnique({ where: { id: fixture.productBId } }),
-        ]);
+        const [productA, productB] = await Promise.all([prisma.product.findUnique({ where: { id: fixture.productAId } }), prisma.product.findUnique({ where: { id: fixture.productBId } })]);
         assert.equal(productA.currentStock, 10);
         assert.equal(productB.currentStock, 4);
 
@@ -511,12 +482,7 @@ test('prepaid checkout to item cancellation updates database, seller stats, and 
           orderBy: { createdAt: 'asc' },
         });
         assert.equal(inventoryLogs.length, 3);
-        assert.equal(
-          inventoryLogs.filter(
-            (entry) => entry.reason === 'CANCELLATION' && entry.productId === fixture.productAId
-          ).length,
-          1
-        );
+        assert.equal(inventoryLogs.filter((entry) => entry.reason === 'CANCELLATION' && entry.productId === fixture.productAId).length, 1);
 
         const ledgerEntries = await prisma.ledgerEntry.findMany({
           where: { wholesalerId: fixture.wholesalerId },
@@ -524,20 +490,13 @@ test('prepaid checkout to item cancellation updates database, seller stats, and 
         });
         assert.equal(ledgerEntries.length, 0);
 
-        const afterStatsResponse = await request(app)
-          .get('/api/stats/advanced-summary?timeframe=monthly')
-          .set('Authorization', `Bearer ${sellerToken}`);
+        const afterStatsResponse = await request(app).get('/api/stats/advanced-summary?timeframe=monthly').set('Authorization', `Bearer ${sellerToken}`);
         assert.equal(afterStatsResponse.status, 200);
-        const afterRevenue = afterStatsResponse.body.chartData.reduce(
-          (sum, entry) => sum + Number(entry.revenue || 0),
-          0
-        );
+        const afterRevenue = afterStatsResponse.body.chartData.reduce((sum, entry) => sum + Number(entry.revenue || 0), 0);
         assert.equal(afterRevenue, 900);
         assert.equal(afterStatsResponse.body.topProducts[0].sold, 2);
 
-        const afterRecommendationResponse = await request(app)
-          .get('/api/recommendations/analytics')
-          .set('Authorization', `Bearer ${sellerToken}`);
+        const afterRecommendationResponse = await request(app).get('/api/recommendations/analytics').set('Authorization', `Bearer ${sellerToken}`);
         assert.equal(afterRecommendationResponse.status, 200);
         assert.equal(afterRecommendationResponse.body.eventCounts.purchase, 2);
       } finally {
@@ -661,8 +620,7 @@ test('retrying a failed refund only changes refund metadata', async () => {
     const countsBeforeRetry = {
       inventory: await prisma.inventoryLog.count({ where: { wholesalerId: fixture.wholesalerId } }),
       ledger: await prisma.ledgerEntry.count({ where: { wholesalerId: fixture.wholesalerId } }),
-      stock: (await prisma.product.findUnique({ where: { id: fixture.productIds[0] } }))
-        .currentStock,
+      stock: (await prisma.product.findUnique({ where: { id: fixture.productIds[0] } })).currentStock,
     };
 
     const itemAfterFailure = await prisma.orderItem.findUnique({
@@ -700,8 +658,7 @@ test('retrying a failed refund only changes refund metadata', async () => {
     const countsAfterRetry = {
       inventory: await prisma.inventoryLog.count({ where: { wholesalerId: fixture.wholesalerId } }),
       ledger: await prisma.ledgerEntry.count({ where: { wholesalerId: fixture.wholesalerId } }),
-      stock: (await prisma.product.findUnique({ where: { id: fixture.productIds[0] } }))
-        .currentStock,
+      stock: (await prisma.product.findUnique({ where: { id: fixture.productIds[0] } })).currentStock,
     };
 
     assert.deepEqual(countsAfterRetry, countsBeforeRetry);

@@ -44,11 +44,7 @@ export default function CustomerStorefrontLayout({
             >
               {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
-            <button
-              type="button"
-              onClick={() => navigate('/store')}
-              className="text-2xl font-black tracking-tight text-[#1e293b] sm:text-3xl"
-            >
+            <button type="button" onClick={() => navigate('/store')} className="text-2xl font-black tracking-tight text-[#1e293b] sm:text-3xl">
               Nex<span className="text-[#4f46e5]">Cart</span>
             </button>
 
@@ -60,11 +56,8 @@ export default function CustomerStorefrontLayout({
               <Link className="transition hover:text-[#4f46e5]" to="/store#products-section">
                 All Products
               </Link>
-              {isAuthenticated && (
-                <Link
-                  className="transition hover:text-[#4f46e5]"
-                  to="/store/dashboard/b2b-onboarding"
-                >
+              {isAuthenticated && user?.role === 'CUSTOMER' && (
+                <Link className="transition hover:text-[#4f46e5]" to="/store/dashboard/b2b-onboarding">
                   Business
                 </Link>
               )}
@@ -80,9 +73,7 @@ export default function CustomerStorefrontLayout({
             >
               <ShoppingBag className="h-5 w-5" />
               {totalItems > 0 && (
-                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4f46e5] px-1 text-[10px] font-bold text-white">
-                  {totalItems}
-                </span>
+                <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#4f46e5] px-1 text-[10px] font-bold text-white">{totalItems}</span>
               )}
             </button>
 
@@ -110,9 +101,7 @@ export default function CustomerStorefrontLayout({
             </div>
 
             <div className="border-t border-[#e2e8f0] pt-4">
-              <p className="px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-[#94a3b8]">
-                Browse by category
-              </p>
+              <p className="px-1 text-[10px] font-bold uppercase tracking-[0.24em] text-[#94a3b8]">Browse by category</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {categoryData.slice(0, 8).map((category) => (
                   <button
@@ -153,10 +142,7 @@ export default function CustomerStorefrontLayout({
             <h2 className="text-3xl font-black tracking-tight">
               Nex<span className="text-[#a5b4fc]">Cart</span>
             </h2>
-            <p className="mt-4 max-w-sm text-sm leading-7 text-[#a5b4fc]">
-              A marketplace experience tuned for fashion-style discovery, wholesaler credibility,
-              and smooth repeat buying.
-            </p>
+            <p className="mt-4 max-w-sm text-sm leading-7 text-[#a5b4fc]">A marketplace experience tuned for fashion-style discovery, wholesaler credibility, and smooth repeat buying.</p>
           </div>
           <FooterColumn
             title="Company"
@@ -192,11 +178,7 @@ export default function CustomerStorefrontLayout({
           />
         </div>
       </footer>
-      <AuthModal
-        key={authModalOpen ? 'open' : 'closed'}
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-      />
+      <AuthModal key={authModalOpen ? 'open' : 'closed'} isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 }
@@ -207,11 +189,7 @@ function FooterColumn({ title, items }) {
       <p className="text-xs font-bold uppercase tracking-[0.24em] text-[#6366f1]">{title}</p>
       <div className="mt-4 space-y-3">
         {items.map(([label, href]) => (
-          <Link
-            key={label}
-            to={href}
-            className="block text-sm text-[#e0e7ff] transition hover:text-[#a5b4fc]"
-          >
+          <Link key={label} to={href} className="block text-sm text-[#e0e7ff] transition hover:text-[#a5b4fc]">
             {label}
           </Link>
         ))}

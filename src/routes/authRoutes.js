@@ -1,7 +1,9 @@
 import express from 'express';
 import {
   register,
+  registerForPortal,
   login,
+  loginForPortal,
   getProfile,
   logout,
   updateProfile,
@@ -20,7 +22,12 @@ import { authLimiter } from '../middlewares/rateLimiter.js';
 const router = express.Router();
 
 router.post('/register', authLimiter, register);
+router.post('/customer/register', authLimiter, registerForPortal('CUSTOMER'));
+router.post('/wholesaler/register', authLimiter, registerForPortal('WHOLESALER'));
 router.post('/login', authLimiter, login);
+router.post('/customer/login', authLimiter, loginForPortal('CUSTOMER'));
+router.post('/wholesaler/login', authLimiter, loginForPortal('WHOLESALER'));
+router.post('/admin/login', authLimiter, loginForPortal('SUPER_ADMIN'));
 router.post('/logout', authenticate, logout);
 router.get('/profile', authenticate, getProfile);
 router.put('/profile', authenticate, updateProfile);

@@ -13,19 +13,18 @@ process.env.RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET || 'rzp_test_s
 
 const toNumber = (value) => Number(value || 0);
 
-const makeToken = (userId) =>
+const makeToken = (userId, role) =>
   jwt.sign(
     {
       userId,
+      role,
     },
     process.env.JWT_SECRET
   );
 
-const createTag = (label) =>
-  `returns-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+const createTag = (label) => `returns-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-const getRazorpayApiPrototype = () =>
-  Object.getPrototypeOf(new Razorpay({ key_id: 'x', key_secret: 'y' }).api);
+const getRazorpayApiPrototype = () => Object.getPrototypeOf(new Razorpay({ key_id: 'x', key_secret: 'y' }).api);
 
 const withMockedRazorpayPost = async (mockHandler, run) => {
   const apiPrototype = getRazorpayApiPrototype();
@@ -101,15 +100,7 @@ const cleanupFixture = async (fixture) => {
   }
 };
 
-const createOrderFixture = async ({
-  tag,
-  paymentMethod,
-  orderStatus = 'DELIVERED',
-  paymentStatus,
-  quantity = 1,
-  unitPrice = 300,
-  currentStockAfterSale = 4,
-}) => {
+const createOrderFixture = async ({ tag, paymentMethod, orderStatus = 'DELIVERED', paymentStatus, quantity = 1, unitPrice = 300, currentStockAfterSale = 4 }) => {
   const buyer = await prisma.user.create({
     data: {
       email: `${tag}-buyer@example.com`,
@@ -156,9 +147,7 @@ const createOrderFixture = async ({
       sellerId: wholesaler.id,
       status: orderStatus,
       paymentMethod,
-      paymentStatus:
-        paymentStatus ||
-        (paymentMethod === 'PREPAID' ? 'PAID' : orderStatus === 'DELIVERED' ? 'PAID' : 'PENDING'),
+      paymentStatus: paymentStatus || (paymentMethod === 'PREPAID' ? 'PAID' : orderStatus === 'DELIVERED' ? 'PAID' : 'PENDING'),
       paymentCaptureStatus: paymentMethod === 'PREPAID' ? 'CAPTURED' : 'NOT_APPLICABLE',
       paymentProvider: paymentMethod === 'PREPAID' ? 'razorpay' : null,
       paymentReference: paymentMethod === 'PREPAID' ? `rzp_order_${tag}:pay_${tag}` : null,
@@ -238,8 +227,8 @@ test('COD delivery auto-settles once and return receipt reverses stock and ledge
   });
 
   try {
-    const buyerToken = makeToken(fixture.buyerId);
-    const sellerToken = makeToken(fixture.sellerUserId);
+    const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
+    const sellerToken = makeToken(fixture.sellerUserId, 'WHOLESALER');
 
     // Verify initial accounting records: charge recorded (Receivable = 250, Sales = 250)
     const initialEntries = await prisma.accountingEntry.findMany({
@@ -253,10 +242,7 @@ test('COD delivery auto-settles once and return receipt reverses stock and ledge
     assert.equal(toNumber(salesCharge.amount), 250);
     assert.equal(toNumber(receivableCharge.amount), 250);
 
-    const deliveredResponse = await request(app)
-      .put(`/api/orders/${fixture.orderId}/status`)
-      .set('Authorization', `Bearer ${sellerToken}`)
-      .send({ status: 'DELIVERED' });
+    const deliveredResponse = await request(app).put(`/api/orders/${fixture.orderId}/status`).set('Authorization', `Bearer ${sellerToken}`).send({ status: 'DELIVERED' });
 
     assert.equal(deliveredResponse.status, 200);
     assert.equal(deliveredResponse.body.order.paymentStatus, 'PAID');
@@ -267,9 +253,7 @@ test('COD delivery auto-settles once and return receipt reverses stock and ledge
       include: { account: true },
     });
     const cashPayments = afterDeliveryEntries.filter((e) => e.account.code === 'CASH');
-    const receivablePayments = afterDeliveryEntries.filter(
-      (e) => e.account.code === 'UNRECONCILED_DEPOSITS' && toNumber(e.amount) < 0
-    );
+    const receivablePayments = afterDeliveryEntries.filter((e) => e.account.code === 'UNRECONCILED_DEPOSITS' && toNumber(e.amount) < 0);
 
     assert.equal(cashPayments.length, 1);
     assert.equal(receivablePayments.length, 1);
@@ -282,28 +266,19 @@ test('COD delivery auto-settles once and return receipt reverses stock and ledge
     });
     assert.equal(afterDeliveryLedger.length, 0);
 
-    const requestReturnResponse = await request(app)
-      .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/request-return`)
-      .set('Authorization', `Bearer ${buyerToken}`)
-      .send({
-        reason: 'DAMAGED',
-        quantity: 1,
-        notes: 'Seal was broken on arrival',
-      });
+    const requestReturnResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/request-return`).set('Authorization', `Bearer ${buyerToken}`).send({
+      reason: 'DAMAGED',
+      quantity: 1,
+      notes: 'Seal was broken on arrival',
+    });
     assert.equal(requestReturnResponse.status, 200);
     assert.equal(requestReturnResponse.body.item.returnStatus, 'REQUESTED');
 
-    const approveResponse = await request(app)
-      .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/approve-return`)
-      .set('Authorization', `Bearer ${sellerToken}`)
-      .send();
+    const approveResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/approve-return`).set('Authorization', `Bearer ${sellerToken}`).send();
     assert.equal(approveResponse.status, 200);
     assert.equal(approveResponse.body.item.returnStatus, 'APPROVED');
 
-    const firstReceiveResponse = await request(app)
-      .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/receive-return`)
-      .set('Authorization', `Bearer ${sellerToken}`)
-      .send();
+    const firstReceiveResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/receive-return`).set('Authorization', `Bearer ${sellerToken}`).send();
     assert.equal(firstReceiveResponse.status, 200);
     assert.equal(firstReceiveResponse.body.item.returnStatus, 'RECEIVED');
     assert.equal(firstReceiveResponse.body.item.returnRefundStatus, 'PENDING');
@@ -367,23 +342,17 @@ test('prepaid return refund retry does not duplicate inventory or accounting sid
   });
 
   try {
-    const buyerToken = makeToken(fixture.buyerId);
-    const sellerToken = makeToken(fixture.sellerUserId);
+    const buyerToken = makeToken(fixture.buyerId, 'CUSTOMER');
+    const sellerToken = makeToken(fixture.sellerUserId, 'WHOLESALER');
 
-    const requestReturnResponse = await request(app)
-      .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/request-return`)
-      .set('Authorization', `Bearer ${buyerToken}`)
-      .send({
-        reason: 'DEFECTIVE',
-        quantity: 1,
-        notes: 'Stopped working on day one',
-      });
+    const requestReturnResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/request-return`).set('Authorization', `Bearer ${buyerToken}`).send({
+      reason: 'DEFECTIVE',
+      quantity: 1,
+      notes: 'Stopped working on day one',
+    });
     assert.equal(requestReturnResponse.status, 200);
 
-    const approveResponse = await request(app)
-      .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/approve-return`)
-      .set('Authorization', `Bearer ${sellerToken}`)
-      .send();
+    const approveResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/approve-return`).set('Authorization', `Bearer ${sellerToken}`).send();
     assert.equal(approveResponse.status, 200);
     assert.equal(approveResponse.body.item.returnRefundStatus, 'PENDING');
 
@@ -398,10 +367,7 @@ test('prepaid return refund retry does not duplicate inventory or accounting sid
         throw new Error(`Unexpected Razorpay POST: ${url}`);
       },
       async () => {
-        const receiveResponse = await request(app)
-          .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/receive-return`)
-          .set('Authorization', `Bearer ${sellerToken}`)
-          .send();
+        const receiveResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/receive-return`).set('Authorization', `Bearer ${sellerToken}`).send();
 
         assert.equal(receiveResponse.status, 200);
       }
@@ -435,10 +401,7 @@ test('prepaid return refund retry does not duplicate inventory or accounting sid
         throw new Error(`Unexpected Razorpay POST: ${url}`);
       },
       async () => {
-        const retryResponse = await request(app)
-          .post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/retry-return-refund`)
-          .set('Authorization', `Bearer ${sellerToken}`)
-          .send();
+        const retryResponse = await request(app).post(`/api/orders/${fixture.orderId}/items/${fixture.orderItemId}/retry-return-refund`).set('Authorization', `Bearer ${sellerToken}`).send();
 
         assert.equal(retryResponse.status, 200);
         assert.equal(retryResponse.body.item.returnStatus, 'RETURN_COMPLETED');

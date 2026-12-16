@@ -1,0 +1,74 @@
+services:
+  - type: web
+    name: nexcart-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --prod --frozen-lockfile && pnpm exec prisma generate
+    startCommand: node src/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: COOKIE_SAME_SITE
+        value: none
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: AI_SERVICE_URL
+        fromService:
+          type: web
+          name: nexcart-ai
+          property: url
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+
+  - type: web
+    name: nexcart-ai
+    runtime: python
+    rootDir: ai-service
+    plan: free
+    buildCommand: pip install -r requirements.render.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: EMBEDDING_PROVIDER
+        value: openrouter
+      - key: LLM_PROVIDER
+        value: openrouter
+      - key: INGEST_MODE
+        value: skip
+      - key: CHROMA_PATH
+        value: ./chroma_db
+      - key: DOCS_PATH
+        value: ./app/docs
+      - key: JWT_SECRET
+        fromService:
+          type: web
+          name: nexcart-api
+          envVarKey: JWT_SECRET
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: AI_CORS_ORIGINS
+        sync: false
+

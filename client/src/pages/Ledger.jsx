@@ -2,15 +2,7 @@ import { useState, useRef } from 'react';
 import { toast } from 'sonner';
 import { cn } from '../utils/cn';
 import apiClient from '../api/axios';
-import {
-  useLedgerHub,
-  useProducts,
-  useWholesalerBuyers,
-  useReconcileInstrument,
-  useVerifyBankPayment,
-  usePartyDetails,
-  useAccountEntries,
-} from '../api/queries';
+import { useLedgerHub, useProducts, useWholesalerBuyers, useReconcileInstrument, useVerifyBankPayment, usePartyDetails, useAccountEntries } from '../api/queries';
 import {
   LedgerHeaderSection,
   LedgerMetricsSection,
@@ -54,8 +46,7 @@ export default function Ledger() {
 
   const { data, isLoading, isError, error, refetch, isFetching } = useLedgerHub();
   const { data: partyDetails, isLoading: isPartyDetailsLoading } = usePartyDetails(selectedPartyId);
-  const { data: accountDetail, isLoading: isAccountDetailLoading } =
-    useAccountEntries(selectedAccountId);
+  const { data: accountDetail, isLoading: isAccountDetailLoading } = useAccountEntries(selectedAccountId);
   const { data: products = [] } = useProducts();
   const { data: buyers = [] } = useWholesalerBuyers();
   const reconcileInstrumentMutation = useReconcileInstrument();
@@ -70,9 +61,7 @@ export default function Ledger() {
     offlinePurchases: [],
     paymentInstruments: [],
   };
-  const selectedParty = settlementContext
-    ? hub.parties.find((party) => party.id === settlementContext.partyId)
-    : null;
+  const selectedParty = settlementContext ? hub.parties.find((party) => party.id === settlementContext.partyId) : null;
 
   const handleOcrFileChange = (e) => {
     const file = e.target.files[0];
@@ -88,11 +77,7 @@ export default function Ledger() {
 
         // Match items to existing products by name
         const mappedItems = (data.items || []).map((item) => {
-          const matchedProduct = products.find(
-            (p) =>
-              p.name.toLowerCase().includes(item.name.toLowerCase()) ||
-              item.name.toLowerCase().includes(p.name.toLowerCase())
-          );
+          const matchedProduct = products.find((p) => p.name.toLowerCase().includes(item.name.toLowerCase()) || item.name.toLowerCase().includes(p.name.toLowerCase()));
           return {
             productId: matchedProduct ? matchedProduct.id : '',
             quantity: String(item.quantity || 1),
@@ -100,36 +85,42 @@ export default function Ledger() {
           };
         });
 
-        // Match supplier party by name or email
+        // Match supplier party by name, email, or phone
         const matchedParty = (hub.parties || []).find(
           (p) =>
             (data.supplierName && p.name.toLowerCase().includes(data.supplierName.toLowerCase())) ||
-            (data.supplierEmail &&
-              p.email &&
-              p.email.toLowerCase() === data.supplierEmail.toLowerCase())
+            (data.supplierEmail && p.email && p.email.toLowerCase() === data.supplierEmail.toLowerCase()) ||
+            (data.supplierPhone && p.phone && p.phone === data.supplierPhone)
         );
+
+        const noteDetails = [
+          data.supplierName ? `Supplier: ${data.supplierName}` : null,
+          data.supplierPhone ? `Phone: ${data.supplierPhone}` : null,
+          data.invoiceDate ? `Date: ${data.invoiceDate}` : null,
+          data.currency ? `Currency: ${data.currency}` : null,
+          data.subtotal != null ? `Subtotal: ${data.subtotal}` : null,
+          data.taxAmount != null ? `Tax: ${data.taxAmount}` : null,
+          data.discount != null ? `Discount: ${data.discount}` : null,
+        ].filter(Boolean);
 
         setOcrPurchaseValues({
           invoiceNumber: data.invoiceNumber || '',
           partyId: matchedParty ? matchedParty.id : '',
           paymentMethod: 'CASH',
           amountPaid: String(data.totalAmount || 0),
-          notes: `Parsed via Gemini OCR. Supplier: ${data.supplierName || ''}`,
-          items:
-            mappedItems.length > 0
-              ? mappedItems
-              : [{ productId: '', quantity: '1', unitPrice: '' }],
+          notes: noteDetails.length > 0 ? `Parsed via AI OCR. ${noteDetails.join(' | ')}` : 'Parsed via AI OCR.',
+          items: mappedItems.length > 0 ? mappedItems : [{ productId: '', quantity: '1', unitPrice: '' }],
           instrumentNumber: '',
           bankName: '',
-          dueDate: '',
+          dueDate: data.dueDate || '',
           awaitingClearance: false,
         });
 
         setShowPurchaseModal(true);
-        toast.success('Invoice successfully parsed with Gemini AI!');
+        toast.success('Invoice successfully parsed with AI!');
       } catch (err) {
         console.error(err);
-        toast.error('AI Invoice parsing failed. Ensure Gemini API key is valid.');
+        toast.error('AI Invoice parsing failed. Check your API key or backend limits.');
       } finally {
         setIsOcrLoading(false);
       }
@@ -140,14 +131,8 @@ export default function Ledger() {
     return (
       <div className="rounded-[24px] border border-rose-500/20 bg-rose-500/10 p-6 text-rose-100">
         <p className="text-lg font-bold">Failed to load accounting workspace.</p>
-        <p className="mt-2 text-sm text-rose-200/90">
-          {error?.response?.data?.error || error?.message || 'Unknown error'}
-        </p>
-        <button
-          type="button"
-          onClick={() => refetch()}
-          className="mt-4 rounded-xl bg-rose-500 px-4 py-2 text-sm font-bold text-white"
-        >
+        <p className="mt-2 text-sm text-rose-200/90">{error?.response?.data?.error || error?.message || 'Unknown error'}</p>
+        <button type="button" onClick={() => refetch()} className="mt-4 rounded-xl bg-rose-500 px-4 py-2 text-sm font-bold text-white">
           Retry
         </button>
       </div>
@@ -181,58 +166,25 @@ export default function Ledger() {
             key={key}
             type="button"
             onClick={() => setActiveTab(key)}
-            className={cn(
-              'rounded-xl px-4 py-2 text-sm font-bold transition',
-              activeTab === key
-                ? 'bg-amber-500 text-black'
-                : 'text-zinc-400 hover:bg-zinc-900 hover:text-white'
-            )}
+            className={cn('rounded-xl px-4 py-2 text-sm font-bold transition', activeTab === key ? 'bg-amber-500 text-black' : 'text-zinc-400 hover:bg-zinc-900 hover:text-white')}
           >
             {label}
           </button>
         ))}
         {isFetching && !isLoading ? (
-          <span className="ml-auto inline-flex items-center rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">
-            Syncing
-          </span>
+          <span className="ml-auto inline-flex items-center rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-2 text-xs font-bold uppercase tracking-[0.18em] text-amber-300">Syncing</span>
         ) : null}
       </div>
 
-      {activeTab === 'overview' && (
-        <LedgerOverviewTab
-          hub={hub}
-          formatCurrency={formatCurrency}
-          setSelectedAccountId={setSelectedAccountId}
-        />
-      )}
+      {activeTab === 'overview' && <LedgerOverviewTab hub={hub} formatCurrency={formatCurrency} setSelectedAccountId={setSelectedAccountId} />}
 
       {activeTab === 'sales' && (
-        <LedgerSalesTab
-          hub={hub}
-          formatCurrency={formatCurrency}
-          setShowSaleModal={setShowSaleModal}
-          verifyBankPaymentMutation={verifyBankPaymentMutation}
-          refetch={refetch}
-        />
+        <LedgerSalesTab hub={hub} formatCurrency={formatCurrency} setShowSaleModal={setShowSaleModal} verifyBankPaymentMutation={verifyBankPaymentMutation} refetch={refetch} />
       )}
 
-      {activeTab === 'purchases' && (
-        <LedgerPurchasesTab
-          hub={hub}
-          formatCurrency={formatCurrency}
-          setOcrPurchaseValues={setOcrPurchaseValues}
-          setShowPurchaseModal={setShowPurchaseModal}
-        />
-      )}
+      {activeTab === 'purchases' && <LedgerPurchasesTab hub={hub} formatCurrency={formatCurrency} setOcrPurchaseValues={setOcrPurchaseValues} setShowPurchaseModal={setShowPurchaseModal} />}
 
-      {activeTab === 'reconciliation' && (
-        <LedgerReconciliationTab
-          hub={hub}
-          formatCurrency={formatCurrency}
-          reconcileInstrumentMutation={reconcileInstrumentMutation}
-          refetch={refetch}
-        />
-      )}
+      {activeTab === 'reconciliation' && <LedgerReconciliationTab hub={hub} formatCurrency={formatCurrency} reconcileInstrumentMutation={reconcileInstrumentMutation} refetch={refetch} />}
 
       {activeTab === 'parties' && (
         <LedgerPartiesTab
@@ -246,14 +198,7 @@ export default function Ledger() {
         />
       )}
 
-      {activeTab === 'ledger' && (
-        <LedgerHistoryTab
-          hub={hub}
-          ledgerFilter={ledgerFilter}
-          setLedgerFilter={setLedgerFilter}
-          formatCurrency={formatCurrency}
-        />
-      )}
+      {activeTab === 'ledger' && <LedgerHistoryTab hub={hub} ledgerFilter={ledgerFilter} setLedgerFilter={setLedgerFilter} formatCurrency={formatCurrency} />}
 
       {showPartyModal ? (
         <PartyModal
@@ -302,33 +247,14 @@ export default function Ledger() {
 
       {/* Party Details Modal */}
       {selectedPartyId && (
-        <PartyDetailsModal
-          onClose={() => setSelectedPartyId(null)}
-          partyDetails={partyDetails}
-          isLoading={isPartyDetailsLoading}
-          formatCurrency={formatCurrency}
-          onSelectBill={setSelectedBill}
-        />
+        <PartyDetailsModal onClose={() => setSelectedPartyId(null)} partyDetails={partyDetails} isLoading={isPartyDetailsLoading} formatCurrency={formatCurrency} onSelectBill={setSelectedBill} />
       )}
 
       {/* Bill Summary Modal */}
-      {selectedBill && (
-        <BillSummaryModal
-          onClose={() => setSelectedBill(null)}
-          selectedBill={selectedBill}
-          formatCurrency={formatCurrency}
-        />
-      )}
+      {selectedBill && <BillSummaryModal onClose={() => setSelectedBill(null)} selectedBill={selectedBill} formatCurrency={formatCurrency} />}
 
       {/* Account Transactions Detail Modal */}
-      {selectedAccountId && (
-        <AccountReportModal
-          onClose={() => setSelectedAccountId(null)}
-          accountDetail={accountDetail}
-          isLoading={isAccountDetailLoading}
-          formatCurrency={formatCurrency}
-        />
-      )}
+      {selectedAccountId && <AccountReportModal onClose={() => setSelectedAccountId(null)} accountDetail={accountDetail} isLoading={isAccountDetailLoading} formatCurrency={formatCurrency} />}
     </div>
   );
 }
